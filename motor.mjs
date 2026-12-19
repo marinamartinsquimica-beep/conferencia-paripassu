@@ -1,5 +1,5 @@
 import { conferirEstoques } from './conferencia-estoques.mjs';
-import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.1';
+import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.3';
 export { extrairParipassu };
 export const norm = v => String(v ?? '').trim().toUpperCase();
 const header = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');

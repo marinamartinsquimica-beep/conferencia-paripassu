@@ -75,3 +75,9 @@ test('Memória usa apenas lotes completos de referências e nunca inventa candid
  const v=reconciliarLotes({memoria:atual.memoria,dir:[d('5002','L25.XX.09.12.26',4),d('5003','L25.XX.09.12.26',7),d('5002','L25.XX.10.12.26',5)]});
  assert.equal(v.dir.length,1);assert.equal(v.dir[0].lote,'L25.08.09.12.26');assert.equal(v.recuperados[0].referencias,'Memória local');assert.equal(v.falhas.length,2);
 });
+
+test('Estojos avulsos de 10 ovos não viram falhas nem caixas; embalagem fechada do mesmo SKU preservada',()=>{
+ const erros=[],p=extrairParipassu([['Tipo Produto','Lote','Quantidade'],['5009-ESTOJO-JUMBO-10-UNIDADES','A',17],['5001-ESTOJO-MEDIO-10-UNIDADES','A',22],['5009-ESTOJO-JUMBO-10-UNIDADES (240)','A',720],['5001-ESTOJO MEDIO 10 UNIDADES (CAIXA 240 UN.)','A',480],['5009-ESTOJO-JUMBO-10-UNIDADES CAIXA','B',120],['5008-EMBALAGEM','C',120]],{onFalha:f=>erros.push(f)});
+ assert.equal(p.estojosAvulsosIgnorados,2);assert.equal(erros.length,2);assert.deepEqual(erros.map(e=>e.linha),[6,7]);
+ assert.deepEqual(p.itens.map(x=>[x.sku,x.saldo]),[['5009',3],['5001',2]]);
+});

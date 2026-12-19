@@ -27,7 +27,7 @@ export function extrairParipassu(linhas,{onFalha}={}){
  const cab=linhas.findIndex(l=>l.some(v=>normalizar(v)==='TIPO PRODUTO')&&l.some(v=>normalizar(v)==='QUANTIDADE')&&l.some(v=>normalizar(v)==='LOTE'));
  if(cab<0)throw Error('Cabeçalho PariPassu não encontrado: Tipo Produto, Lote e Quantidade.');
  const h=linhas[cab].map(normalizar),iProduto=h.indexOf('TIPO PRODUTO'),iLote=h.indexOf('LOTE'),iOvos=h.indexOf('QUANTIDADE'),iRastro=h.indexOf('CODIGO DE RASTREAMENTO'),iPostura=h.indexOf('POSTURA')>=0?h.indexOf('POSTURA'):h.indexOf('DATA DE POSTURA');
- const mapa=new Map(),rastros=new Map(),conflitos=[],naoIdentificados=[],candidatos=[];let industriais=0,semSku=0,linhasValidas=0,fracionadas=0,duplicados=0;
+ const mapa=new Map(),rastros=new Map(),conflitos=[],naoIdentificados=[],candidatos=[];let industriais=0,estojosAvulsos=0,semSku=0,linhasValidas=0,fracionadas=0,duplicados=0;
  const falha=(registro,motivo)=>{if(!onFalha)throw Error(motivo);onFalha({...registro,motivo});};
  for(const [idx,linha] of linhas.slice(cab+1).entries()){
   if(linha.every(v=>String(v??'').trim()===''))continue;
@@ -37,6 +37,13 @@ export function extrairParipassu(linhas,{onFalha}={}){
   const registro={linha:cab+idx+2,sku,lote,produto,quantidade:bruto??'',unidade:'ovos',rastro};
   try{
    const declarada=lerOvosPorCaixaProduto(produto),confirmada=capacidadesConfirmadas[sku]||null;
+   // Estojo avulso de 10 ovos, confirmado pela operação: não é caixa.
+   // Se houver capacidade logística declarada/confirmada ou indicação de CAIXA,
+   // mantém-se a regra de caixas, inclusive para o mesmo SKU.
+   const titulo=normalizar(produto);
+   if(sku&&!declarada&&!confirmada&&!/\bCAIXA\b/.test(titulo)&&/\bESTOJO\b.*\b10[\s.-]*UN(?:IDADES?|D)?\b/.test(titulo)){
+    estojosAvulsos++;continue;
+   }
    if(declarada&&confirmada&&declarada!==confirmada)throw Error('Capacidade de caixa divergente: descrição '+declarada+' ovos; cadastro confirmado '+confirmada+'.');
    const ovosPorCaixa=declarada||confirmada;
    if(!sku||!ovosPorCaixa){
@@ -84,5 +91,5 @@ export function extrairParipassu(linhas,{onFalha}={}){
   if(x.ovos%x.ovosPorCaixa!==0)fracionadas++;
   return {sku:x.sku,lote:x.lote,postura:x.postura,saldo:x.ovos/x.ovosPorCaixa,ovos:x.ovos,ovosPorCaixa:x.ovosPorCaixa};
  });
- return {itens,produtosNaoIdentificados:semSku,divergenciasIdentificacao:naoIdentificados,industriaisIgnorados:industriais,linhasValidas,caixasFracionadas:fracionadas,duplicadosIgnorados:duplicados,conflitosRastreabilidade:conflitos};
+ return {itens,produtosNaoIdentificados:semSku,divergenciasIdentificacao:naoIdentificados,industriaisIgnorados:industriais,estojosAvulsosIgnorados:estojosAvulsos,linhasValidas,caixasFracionadas:fracionadas,duplicadosIgnorados:duplicados,conflitosRastreabilidade:conflitos};
 }

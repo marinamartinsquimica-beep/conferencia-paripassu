@@ -71,3 +71,12 @@ test('Aviso de atualização como no Soma SKU: somente versão superior e consul
  assert.equal((await testar('1.0.2')).notice.hidden,true);
  const nova=await testar('1.0.3');assert.equal(nova.notice.hidden,false);assert.equal(nova.button.dataset.version,'1.0.3');
 });
+
+test('Conferência e Excel: estojo avulso não é caixa nem falha e caixas do mesmo SKU continuam válidas',async()=>{
+ const rom=workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['5009','L23.07.07.12.26',3]]]]);
+ const pari=workbook([['1. Estoque',[['Tipo Produto','Lote','Quantidade'],['5009-ESTOJO-JUMBO-10-UNIDADES','L23.07.07.12.26',22],['5001-ESTOJO-MEDIO-10-UNIDADES','L32.18.08.12.26',22],['5009-ESTOJO-JUMBO-10-UNIDADES (240)','L23.07.07.12.26',720]]]]);
+ const linha=await conferir(['rom','pari'],{rom,pari});
+ assert.equal($('qtdFalhas').textContent,'0');assert.equal($('painelFalhas').hidden,true);assert.equal(linha[7],'3');assert.equal(linha[8],'0');assert.equal(linha[9],'Conforme');assert.match($('avisos').textContent,/2 linhas de estojos avulsos/);
+ $('exportar').onclick();const w=lib.read(exported,{type:'buffer'});assert.equal(w.Sheets['Falhas na importação'],undefined);
+ const r=lib.utils.sheet_to_json(w.Sheets['Conferência'],{header:1});assert.equal(r[1][7],3);assert.equal(r[1][8],0);
+});

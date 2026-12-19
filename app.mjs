@@ -1,4 +1,4 @@
-import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes} from './motor.mjs?v=1.0.2';
+import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes} from './motor.mjs?v=1.0.3';
 const $=id=>document.getElementById(id),ids=['rom','dir','pari'];let resultado=[],conferido=false,importacao=null;
 const fmt=n=>n==null?'—':typeof n==='number'?n.toLocaleString('pt-BR',{maximumFractionDigits:6}):n;
 const soma=(a,c)=>a.reduce((s,x)=>s+(x[c]||0),0);
@@ -78,6 +78,7 @@ $('conferir').onclick=async()=>{invalidar();$('conferir').disabled=true;
    if(!enviados.dir)importacao.avisos.push('Direcionamento não enviado: somente Romaneio comparado com PariPassu.');
   }
   if(p.caixasFracionadas)importacao.avisos.push(p.caixasFracionadas+' saldos fracionados (ovos/caixa), sem arredondamento no cálculo.');
+  if(p.estojosAvulsosIgnorados)importacao.avisos.push(p.estojosAvulsosIgnorados+' linhas de estojos avulsos de 10 ovos desconsideradas: não são caixas fechadas.');
   if(p.industriaisIgnorados)importacao.avisos.push(p.industriaisIgnorados+' linhas industriais ignoradas conforme regra original.');
   const nf=importacao.falhas.length,nr=resultado.filter(r=>r.revisar).length;
   if(nf)importacao.avisos.unshift('Os volumes das linhas com falha não foram presumidos. Lotes potencialmente afetados ficam em amarelo e não compõem os indicadores confirmados.');

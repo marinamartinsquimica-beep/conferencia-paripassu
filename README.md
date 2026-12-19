@@ -25,3 +25,6 @@ Falhas de leitura por linha são apresentadas com arquivo, aba, linha Excel, SKU
 É possível conferir Romaneio + PariPassu ou Direcionamento + PariPassu, sem tratar a fonte não enviada como falha. Se apenas Romaneio e Direcionamento forem enviados, o sistema consolida volumes, sem calcular faltas contra um PariPassu não enviado.
 
 O aviso de atualização segue o Soma SKU: consulta version.json sem cache, aparece quando existir versão superior e recarrega com a versão nova após confirmação se houver arquivos selecionados.
+
+## v1.0.3 — estojos avulsos
+Registros PariPassu identificados como estojo de 10 unidades, sem indicação de caixa nem capacidade logística declarada/confirmada, são excluídos da conferência de caixas e contabilizados apenas em aviso informativo. Registros de caixas dos mesmos SKUs continuam sendo conferidos.
