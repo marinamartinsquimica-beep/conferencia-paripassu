@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar} from './motor.mjs';
+import {extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,reconciliarLotes,classificarFalhas} from './motor.mjs';
 const r=(sku,lote,saldo)=>({sku,lote,saldo});
 const d=(sku,lote,saldo,origem='CD - SP')=>({...r(sku,lote,saldo),origem});
 const c=(sku,lote,saldo,restante)=>({...r(sku,lote,saldo),restante});
@@ -53,4 +53,25 @@ test('Conflito de rastreamento: as duas linhas são identificadas e isoladas; du
 test('Erros de capacidade e quantidade no PariPassu não bloqueiam as demais linhas',()=>{
  const erros=[],p=extrairParipassu([['Tipo Produto','Lote','Quantidade'],['10775-CAIXA (120)','A',240],['5008-CAIXA (240)','B','-1'],['8000-EMBALAGEM','C',120],['5008-CAIXA (240)','D',240]],{onFalha:f=>erros.push(f)});
  assert.equal(erros.length,3);assert.equal(p.itens.length,1);assert.equal(p.itens[0].lote,'D');
+});
+
+test('XX usa referência única do mesmo SKU e data antes da sobreposição CD',()=>{
+ const completo='L25.08.09.12.26',mascara='L25.XX.09.12.26';
+ const lotes=reconciliarLotes({rom:[r('5002',completo,4)],pari:[r('5002',completo,9),r('5003','L25.07.09.12.26',10),r('5002','L25.07.10.12.26',10)],dir:[d('5002',mascara,6)],cd:[c('5002',mascara,10,4)]});
+ assert.equal(lotes.falhas.length,0);assert.equal(lotes.recuperados.length,2);
+ const v=comparar(lotes.rom,lotes.dir,lotes.cd,lotes.pari)[0];
+ assert.equal(v.lote,completo);assert.equal(v.sobreposicao,6);assert.equal(v.esperado,14);assert.equal(v.falta,5);
+});
+test('XX ambíguo não é presumido, lotes afetados ficam provisórios, outros conferidos',()=>{
+ const a='L23.07.09.12.26',b='L23.08.09.12.26',rom=[r('5002',a,2),r('5002',b,3),r('4998','L1',4)];
+ const v=reconciliarLotes({rom,dir:[{...d('5002','L23.XX.09.12.26',3),linha:10}]});
+ assert.equal(v.dir.length,0);assert.equal(v.falhas[0].linha,10);assert.match(v.falhas[0].motivo,/L23.07.09.12.26.*L23.08.09.12.26/);
+ const rows=classificarFalhas(comparar(v.rom,v.dir,v.cd,v.pari),v.falhas);
+ assert.equal(rows.filter(x=>x.revisar).length,2);assert.equal(rows.find(x=>x.sku==='4998').revisar,false);
+});
+test('Memória usa apenas lotes completos de referências e nunca inventa candidato',()=>{
+ const atual=reconciliarLotes({pari:[r('5002','L25.08.09.12.26',9)],dir:[d('5002','L26.07.09.12.26',5)]});
+ assert.deepEqual(atual.memoria,[{sku:'5002',lote:'L25.08.09.12.26'}]);
+ const v=reconciliarLotes({memoria:atual.memoria,dir:[d('5002','L25.XX.09.12.26',4),d('5003','L25.XX.09.12.26',7),d('5002','L25.XX.10.12.26',5)]});
+ assert.equal(v.dir.length,1);assert.equal(v.dir[0].lote,'L25.08.09.12.26');assert.equal(v.recuperados[0].referencias,'Memória local');assert.equal(v.falhas.length,2);
 });

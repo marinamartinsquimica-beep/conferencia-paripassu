@@ -42,7 +42,7 @@ function lerOrigem(linhas, modo,{onFalha}={}){
      throw Error('Quantidade, direcionada e saldo não fecham: '+contexto+'.');
     if(restante!==null&&restante>saldo)throw Error('Saldo superior à quantidade: '+contexto+'.');
    }
-   itens.push({sku,lote,saldo,origem,restante,direcionada});
+   itens.push({sku,lote,saldo,origem,restante,direcionada,linha:registro.linha,produto});
   }catch(e){if(!onFalha)throw e;onFalha({...registro,motivo:e.message});}
  }
  return itens;
@@ -58,10 +58,47 @@ export function extrairRomaneio(linhas,{onFalha}={}){
   try{
    if(!sku)throw Error('SKU ausente.');
    if(!lote)throw Error('Lote completo ausente.');
-   itens.push({sku,lote,saldo:n(r[q],'Romaneio, linha '+(i+idx+2))});
+   itens.push({sku,lote,saldo:n(r[q],'Romaneio, linha '+(i+idx+2)),linha:i+idx+2});
   }catch(e){if(!onFalha)throw e;onFalha({linha:i+idx+2,sku,lote,quantidade:r[q]??'',unidade:'caixas',motivo:e.message});}
  }
  return itens;
+}
+// Apenas o segmento XX é desconhecido. SKU e todos os demais segmentos
+// permanecem obrigatoriamente iguais, sem inferir pela quantidade.
+const partes=lote=>norm(lote).split('.');
+const mascarado=lote=>partes(lote).includes('XX');
+const coincide=(mascara,completo)=>{
+ const a=partes(mascara),b=partes(completo);
+ return !mascarado(completo)&&a.length===b.length&&b.every(Boolean)&&a.every((p,i)=>p==='XX'||p===b[i]);
+};
+export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],memoria=[]}){
+ const indice=new Map(),falhas=[],recuperados=[];
+ const registrar=(itens,fonte)=>{
+  for(const x of itens){
+   const sku=norm(x?.sku),lote=norm(x?.lote);
+   if(!sku||mascarado(lote)||partes(lote).length<2||!partes(lote).every(Boolean))continue;
+   if(!indice.has(sku))indice.set(sku,new Map());
+   const lotes=indice.get(sku);
+   if(!lotes.has(lote))lotes.set(lote,new Set());
+   lotes.get(lote).add(fonte);
+  }
+ };
+ registrar(Array.isArray(memoria)?memoria:[],'Memória local');
+ registrar(rom,'Romaneio');registrar(pari,'Estoque PariPassu');
+ const resolver=(itens,fonte)=>itens.flatMap(x=>{
+  if(!mascarado(x.lote))return [x];
+  const candidatos=[...(indice.get(norm(x.sku))||[])].filter(([lote])=>coincide(x.lote,lote));
+  const registro={fonte,linha:x.linha,sku:x.sku,lote:x.lote,produto:x.produto,origem:x.origem,quantidade:x.saldo,unidade:'caixas'};
+  if(candidatos.length!==1){
+   falhas.push({...registro,motivo:candidatos.length?'Lote ambíguo: '+candidatos.map(([lote])=>lote).join(' / ')+'. Conferir lote original.':'Nenhum lote completo correspondente no Romaneio, PariPassu ou memória local.'});
+   return [];
+  }
+  const [lote,referencias]=candidatos[0];
+  recuperados.push({...registro,loteCompleto:lote,referencias:[...referencias].join(' + ')});
+  return [{...x,lote}];
+ });
+ const novaMemoria=[...indice].flatMap(([sku,lotes])=>[...lotes.keys()].map(lote=>({sku,lote})));
+ return {rom:resolver(rom,'Romaneio'),dir:resolver(dir,'Direcionado'),cd:resolver(cd,'Disponível CD'),pari:resolver(pari,'Estoque PariPassu'),falhas,recuperados,memoria:novaMemoria};
 }
 // Lote completo + SKU, sem equivalências presumidas. Direcionado CD e
 // Disponível CD são o mesmo estoque, mas o Romaneio representa outro local.
@@ -92,9 +129,9 @@ export function comparar(romaneio,direcionado,cd,pari){
 // Se falta lote, todos os lotes daquele SKU precisam revisão; se falta o
 // SKU, usa-se o lote conhecido. Sem ambos, não há como limitar o impacto.
 export function classificarFalhas(resultados,falhas){
- const chaves=new Set(),skus=new Set(),lotes=new Set();let geral=false;
+ const chaves=new Set(),skus=new Set(),lotes=new Set(),mascaras=[];let geral=false;
  for(const f of falhas){const sku=norm(f.sku),lote=norm(f.lote);
-  if(sku&&lote)chaves.add(key(f));else if(sku)skus.add(sku);else if(lote)lotes.add(lote);else geral=true;
+  if(lote&&mascarado(lote))mascaras.push({sku,lote});else if(sku&&lote)chaves.add(key(f));else if(sku)skus.add(sku);else if(lote)lotes.add(lote);else geral=true;
  }
- return resultados.map(r=>({...r,revisar:geral||chaves.has(key(r))||skus.has(norm(r.sku))||lotes.has(norm(r.lote))}));
+ return resultados.map(r=>({...r,revisar:geral||chaves.has(key(r))||skus.has(norm(r.sku))||lotes.has(norm(r.lote))||mascaras.some(f=>(!f.sku||f.sku===norm(r.sku))&&coincide(f.lote,r.lote))}));
 }
