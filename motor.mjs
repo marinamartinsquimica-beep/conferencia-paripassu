@@ -1,5 +1,5 @@
 import { conferirEstoques } from './conferencia-estoques.mjs';
-import { extrairParipassu } from './leitor-paripassu.mjs';
+import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.1';
 export { extrairParipassu };
 export const norm = v => String(v ?? '').trim().toUpperCase();
 const header = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
@@ -16,7 +16,7 @@ function encontrar(linhas, campos, nome){
  if(i<0)throw Error(nome+': cabeçalho obrigatório não encontrado ('+campos.join(', ')+').');
  return {i,h:linhas[i].map(header),registros:linhas.slice(i+1)};
 }
-function lerOrigem(linhas, modo){
+function lerOrigem(linhas, modo,{onFalha}={}){
  const isCD=modo==='cd';
  const campos=['ORIGEM','TIPO PRODUTO','LOTE',isCD?'QUANTIDADE (CXS)':'QUANTIDADE'];
  const nome=isCD?'f_disponivel':'f_direcionado_comercial';
@@ -26,32 +26,40 @@ function lerOrigem(linhas, modo){
  for(const [idx,r] of registros.entries()){
   const origem=header(r[o]), produto=val(r[p]), lote=val(r[l]);
   if(!origem&&!produto&&!lote)continue; // fórmulas nas linhas vazias do modelo
-  if(isCD&&origem!=='CD - SP')continue;
+  if(isCD&&origem&&origem!=='CD - SP')continue;
   const sku=skuProduto(produto),contexto=nome+' linha '+(i+idx+2);
-  if(!origem||!sku||!lote)throw Error('Origem/SKU/lote inválido: '+contexto+'.');
-  const saldo=n(r[q],contexto);
-  let restante=null,direcionada=null;
-  if(isCD){
-   if(s>=0&&val(r[s])!=='')restante=n(r[s],contexto+' saldo');
-   if(d>=0&&val(r[d])!=='')direcionada=n(r[d],contexto+' direcionada');
-   if(restante!==null&&direcionada!==null&&saldo!==restante+direcionada)
-    throw Error('Quantidade, direcionada e saldo não fecham: '+contexto+'.');
-   if(restante!==null&&restante>saldo)throw Error('Saldo superior à quantidade: '+contexto+'.');
-  }
-  itens.push({sku,lote,saldo,origem,restante,direcionada});
+  const registro={linha:i+idx+2,sku,lote,produto,origem,quantidade:r[q]??'',unidade:'caixas'};
+  try{
+   if(!origem)throw Error('Origem ausente.');
+   if(!sku)throw Error('SKU não identificado em Tipo Produto.');
+   if(!lote)throw Error('Lote ausente.');
+   const saldo=n(r[q],contexto);
+   let restante=null,direcionada=null;
+   if(isCD){
+    if(s>=0&&val(r[s])!=='')restante=n(r[s],contexto+' saldo');
+    if(d>=0&&val(r[d])!=='')direcionada=n(r[d],contexto+' direcionada');
+    if(restante!==null&&direcionada!==null&&saldo!==restante+direcionada)
+     throw Error('Quantidade, direcionada e saldo não fecham: '+contexto+'.');
+    if(restante!==null&&restante>saldo)throw Error('Saldo superior à quantidade: '+contexto+'.');
+   }
+   itens.push({sku,lote,saldo,origem,restante,direcionada});
+  }catch(e){if(!onFalha)throw e;onFalha({...registro,motivo:e.message});}
  }
  return itens;
 }
-export const extrairDirecionado=linhas=>lerOrigem(linhas,'direcionado');
-export const extrairCD=linhas=>lerOrigem(linhas,'cd');
-export function extrairRomaneio(linhas){
+export const extrairDirecionado=(linhas,opts)=>lerOrigem(linhas,'direcionado',opts);
+export const extrairCD=(linhas,opts)=>lerOrigem(linhas,'cd',opts);
+export function extrairRomaneio(linhas,{onFalha}={}){
  const {i,h,registros}=encontrar(linhas,['SKU','LOTE COMPLETO','CX'],'Romaneio');
  const s=h.indexOf('SKU'),l=h.indexOf('LOTE COMPLETO'),q=h.indexOf('CX');
  const itens=[];
  for(const [idx,r] of registros.entries()){
   const sku=val(r[s]),lote=val(r[l]);if(!sku&&!lote&&!val(r[q]))continue;
-  if(!sku||!lote)throw Error('Romaneio: SKU/lote inválido na linha '+(i+idx+2)+'.');
-  itens.push({sku,lote,saldo:n(r[q],'Romaneio, linha '+(i+idx+2))});
+  try{
+   if(!sku)throw Error('SKU ausente.');
+   if(!lote)throw Error('Lote completo ausente.');
+   itens.push({sku,lote,saldo:n(r[q],'Romaneio, linha '+(i+idx+2))});
+  }catch(e){if(!onFalha)throw e;onFalha({linha:i+idx+2,sku,lote,quantidade:r[q]??'',unidade:'caixas',motivo:e.message});}
  }
  return itens;
 }
@@ -79,4 +87,14 @@ export function comparar(romaneio,direcionado,cd,pari){
   const origens=[a.romaneio>0?'Romaneio':'',a.direcionado>a.sobreposicao?'Direcionado exclusivo':'',a.cd>0?'CD':''].filter(Boolean);
   return {...a,paripassu,falta,origem:falta<=1e-9?'Conforme':origens.length===1?origens[0]:origens.join(' + ')+' — origem exata indeterminada',tipo:falta>1e-9?(paripassu===0?'Ausente / sem saldo':'Saldo insuficiente'):'Conforme'};
  }).sort((a,b)=>b.falta-a.falta||a.sku.localeCompare(b.sku,'pt-BR')||a.lote.localeCompare(b.lote,'pt-BR'));
+}
+
+// Se falta lote, todos os lotes daquele SKU precisam revisão; se falta o
+// SKU, usa-se o lote conhecido. Sem ambos, não há como limitar o impacto.
+export function classificarFalhas(resultados,falhas){
+ const chaves=new Set(),skus=new Set(),lotes=new Set();let geral=false;
+ for(const f of falhas){const sku=norm(f.sku),lote=norm(f.lote);
+  if(sku&&lote)chaves.add(key(f));else if(sku)skus.add(sku);else if(lote)lotes.add(lote);else geral=true;
+ }
+ return resultados.map(r=>({...r,revisar:geral||chaves.has(key(r))||skus.has(norm(r.sku))||lotes.has(norm(r.lote))}));
 }

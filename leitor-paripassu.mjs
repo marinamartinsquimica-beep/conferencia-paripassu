@@ -22,57 +22,67 @@ export function lerOvosPorCaixaProduto(produto){
  return declarados[0];
 }
 
-export function extrairParipassu(linhas){
+// onFalha registra a linha problemática e mantém as demais importáveis.
+export function extrairParipassu(linhas,{onFalha}={}){
  const cab=linhas.findIndex(l=>l.some(v=>normalizar(v)==='TIPO PRODUTO')&&l.some(v=>normalizar(v)==='QUANTIDADE')&&l.some(v=>normalizar(v)==='LOTE'));
  if(cab<0)throw Error('Cabeçalho PariPassu não encontrado: Tipo Produto, Lote e Quantidade.');
  const h=linhas[cab].map(normalizar),iProduto=h.indexOf('TIPO PRODUTO'),iLote=h.indexOf('LOTE'),iOvos=h.indexOf('QUANTIDADE'),iRastro=h.indexOf('CODIGO DE RASTREAMENTO'),iPostura=h.indexOf('POSTURA')>=0?h.indexOf('POSTURA'):h.indexOf('DATA DE POSTURA');
- const mapa=new Map(),rastros=new Map(),conflitos=[],naoIdentificados=[];let industriais=0,semSku=0,linhasValidas=0,fracionadas=0,duplicados=0;
- for(const linha of linhas.slice(cab+1)){
+ const mapa=new Map(),rastros=new Map(),conflitos=[],naoIdentificados=[],candidatos=[];let industriais=0,semSku=0,linhasValidas=0,fracionadas=0,duplicados=0;
+ const falha=(registro,motivo)=>{if(!onFalha)throw Error(motivo);onFalha({...registro,motivo});};
+ for(const [idx,linha] of linhas.slice(cab+1).entries()){
   if(linha.every(v=>String(v??'').trim()===''))continue;
-  const produto=String(linha[iProduto]??'').trim(),lote=String(linha[iLote]??'').trim();
+  const produto=String(linha[iProduto]??'').trim(),lote=String(linha[iLote]??'').trim(),sku=produto.match(/^(\d+)\s*-/)?.[1]||'',bruto=linha[iOvos];
   if(/INDUSTRI/i.test(normalizar(produto))){industriais++;continue;}
-  const skuMatch=produto.match(/^(\d+)\s*-/),declarada=lerOvosPorCaixaProduto(produto);
-  const confirmada=skuMatch?capacidadesConfirmadas[skuMatch[1]]:null;
-  if(declarada&&confirmada&&declarada!==confirmada)
-   throw Error('Capacidade de caixa divergente no SKU '+skuMatch[1]+': descrição '+declarada+' ovos, cadastro confirmado '+confirmada+'. Confira a embalagem antes de publicar.');
-  const ovosPorCaixa=declarada||confirmada;
-  if(!skuMatch||!ovosPorCaixa){semSku++;if(naoIdentificados.length<5)naoIdentificados.push(produto+(!skuMatch?' [SKU não identificado]':' [SKU '+skuMatch[1]+' identificado; falta informar ovos por caixa logística no cadastro do produto]'));continue;}
-  if(!lote)throw Error('Lote ausente em produto '+skuMatch[1]+'.');
-  const bruto=linha[iOvos],ovos=Number(String(bruto??'').trim().replace(',','.'));
-  if(String(bruto??'').trim()===''||!Number.isSafeInteger(ovos)||ovos<0)throw Error('Quantidade de ovos inválida no SKU '+skuMatch[1]+' e lote '+lote+'.');
-  const sku=skuMatch[1],postura=iPostura<0?'':String(linha[iPostura]??'').trim();
-  const rastro=iRastro<0?'':String(linha[iRastro]??'').trim();
-  if(rastro){
-   const anteriorRastro=rastros.get(rastro);
-   if(anteriorRastro){
-    duplicados++;
-    if(anteriorRastro.sku!==sku||anteriorRastro.lote!==lote||anteriorRastro.ovos!==ovos){
-     conflitos.push({codigo:rastro,sku,lote,anterior:anteriorRastro.ovos,atual:ovos});
-     // Registros diferentes com a mesma referência permanecem somados, mas a divergência é sinalizada.
-     // Apenas repetição idêntica é ignorada, evitando eliminar caixas legítimas.
-    }else continue;
+  const postura=iPostura<0?'':String(linha[iPostura]??'').trim(),rastro=iRastro<0?'':String(linha[iRastro]??'').trim();
+  const registro={linha:cab+idx+2,sku,lote,produto,quantidade:bruto??'',unidade:'ovos',rastro};
+  try{
+   const declarada=lerOvosPorCaixaProduto(produto),confirmada=capacidadesConfirmadas[sku]||null;
+   if(declarada&&confirmada&&declarada!==confirmada)throw Error('Capacidade de caixa divergente: descrição '+declarada+' ovos; cadastro confirmado '+confirmada+'.');
+   const ovosPorCaixa=declarada||confirmada;
+   if(!sku||!ovosPorCaixa){
+    semSku++;const motivo=!sku?'SKU não identificado em Tipo Produto':'Capacidade logística (ovos por caixa) não identificada';
+    if(naoIdentificados.length<5)naoIdentificados.push(produto+' ['+motivo+']');
+    if(onFalha)onFalha({...registro,motivo});continue;
    }
-   rastros.set(rastro,{sku,lote,ovos,postura});
-  }
-
-  if(!Number.isSafeInteger(ovosPorCaixa)||ovosPorCaixa<=0)throw Error('Capacidade inválida: '+produto);
-  const chave=JSON.stringify([sku,lote.toUpperCase(),postura.toUpperCase()]),anterior=mapa.get(chave);
-  if(anterior){
-   if(anterior.ovosPorCaixa!==ovosPorCaixa)throw Error('Embalagens incompatíveis para SKU '+sku+' e lote '+lote+'.');
-   anterior.ovos+=ovos;
-   if(!Number.isSafeInteger(anterior.ovos))throw Error('Volume de ovos excede o limite seguro: '+sku+'/'+lote);
-  }else mapa.set(chave,{sku,lote,postura,ovos,ovosPorCaixa});
-  linhasValidas++;
+   if(!lote)throw Error('Lote ausente.');
+   const ovos=Number(String(bruto??'').trim().replace(',','.'));
+   if(String(bruto??'').trim()===''||!Number.isSafeInteger(ovos)||ovos<0)throw Error('Quantidade de ovos inválida.');
+   if(!Number.isSafeInteger(ovosPorCaixa)||ovosPorCaixa<=0)throw Error('Capacidade logística inválida.');
+   const a={sku,lote,postura,ovos,ovosPorCaixa,registro,rastro};
+   candidatos.push(a);
+   if(rastro){if(!rastros.has(rastro))rastros.set(rastro,[]);rastros.get(rastro).push(a);}
+  }catch(e){falha(registro,e.message);}
  }
- // Produtos não identificados ficam no aviso; as linhas válidas continuam importáveis.
- if(!mapa.size)throw Error('Nenhum produto embalado reconhecido no PariPassu. '+semSku+' produtos sem SKU ou ovos/caixa identificados. '+naoIdentificados.join(' | '));
+ // Em modo de conferência parcial, não presumir qual saldo é correto num
+ // conflito: isolar os registros da mesma referência e informar cada linha.
+ const ignorados=new Set();
+ for(const [rastro,grupo] of rastros){
+  if(grupo.length<2)continue;
+  const assinatura=x=>JSON.stringify([x.sku,x.lote,x.ovos,x.ovosPorCaixa]);
+  const conflitante=new Set(grupo.map(assinatura)).size>1;
+  if(conflitante){
+   conflitos.push({codigo:rastro,sku:grupo[0].sku,lote:grupo[0].lote,anterior:grupo[0].ovos,atual:grupo[1].ovos});
+   if(onFalha){for(const x of grupo){ignorados.add(x);onFalha({...x.registro,motivo:'Código de rastreamento em conflito: '+rastro+'. Linhas '+grupo.map(g=>g.registro.linha).join(', ')+'.'});}continue;}
+  }
+  const vistos=new Set();for(const x of grupo){const k=assinatura(x);if(vistos.has(k)){ignorados.add(x);duplicados++;}else vistos.add(k);}
+ }
+ for(const a of candidatos){
+  if(ignorados.has(a))continue;
+  const {sku,lote,postura,ovos,ovosPorCaixa,registro}=a;
+  try{
+   const chave=JSON.stringify([sku,lote.toUpperCase(),postura.toUpperCase()]),anterior=mapa.get(chave);
+   if(anterior){
+    if(anterior.ovosPorCaixa!==ovosPorCaixa)throw Error('Embalagens incompatíveis para SKU e lote.');
+    if(!Number.isSafeInteger(anterior.ovos+ovos))throw Error('Volume de ovos excede o limite seguro.');
+    anterior.ovos+=ovos;
+   }else mapa.set(chave,{sku,lote,postura,ovos,ovosPorCaixa});
+   linhasValidas++;
+  }catch(e){falha(registro,e.message);}
+ }
+ if(!mapa.size&&!onFalha)throw Error('Nenhum produto embalado reconhecido no PariPassu. '+semSku+' produtos sem SKU ou ovos/caixa identificados. '+naoIdentificados.join(' | '));
  const itens=[...mapa.values()].map(x=>{
   if(x.ovos%x.ovosPorCaixa!==0)fracionadas++;
   return {sku:x.sku,lote:x.lote,postura:x.postura,saldo:x.ovos/x.ovosPorCaixa,ovos:x.ovos,ovosPorCaixa:x.ovosPorCaixa};
  });
- // Caixas fracionadas são divergências de conferência, não motivo para bloquear a importação.
  return {itens,produtosNaoIdentificados:semSku,divergenciasIdentificacao:naoIdentificados,industriaisIgnorados:industriais,linhasValidas,caixasFracionadas:fracionadas,duplicadosIgnorados:duplicados,conflitosRastreabilidade:conflitos};
 }
-
-
-

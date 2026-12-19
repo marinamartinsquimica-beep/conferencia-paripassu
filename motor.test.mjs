@@ -33,3 +33,24 @@ test('Direcionado de outra origem não pode ser confundido com CD',()=>{
 test('saldo fracionado PariPassu preservado; romaneio inválido bloqueado',()=>{
  const x=comparar([r('1','A',1)],[],[],[r('1','A',.5)])[0];assert.equal(x.falta,.5);assert.throws(()=>extrairRomaneio([['SKU','LOTE COMPLETO','CX'],['1','A','']]),/inválida/);
 });
+test('PariPassu: lote ausente não impede linhas seguintes; informa Excel, SKU, quantidade e motivo',async()=>{
+ const erros=[],p=extrairParipassu([[],['Tipo Produto','Lote','Quantidade'],['4998-CAIXA (240)','','480'],['5008-CAIXA (240)','L1',2160],['4998-CAIXA (240)','L2',240]],{onFalha:f=>erros.push(f)});
+ assert.equal(erros.length,1);assert.equal(erros[0].linha,3);assert.equal(erros[0].sku,'4998');assert.equal(erros[0].quantidade,'480');assert.match(erros[0].motivo,/Lote ausente/);assert.equal(p.itens.length,2);
+ const {classificarFalhas}=await import('./motor.mjs');const res=classificarFalhas(comparar([r('4998','L2',2),r('5008','L1',10)],[],[],p.itens),erros);
+ assert.equal(res.find(x=>x.sku==='4998').revisar,true);assert.equal(res.find(x=>x.sku==='5008').revisar,false);assert.equal(res.find(x=>x.sku==='5008').falta,1);
+});
+test('Romaneio, Direcionado e CD toleram uma linha inválida e mantêm as linhas válidas',()=>{
+ const erros=[],opts={onFalha:f=>erros.push(f)};
+ const rom=extrairRomaneio([['SKU','LOTE COMPLETO','CX'],['1','A',''],['2','B',3]],opts);
+ const dir=extrairDirecionado([['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','1-CAIXA (240)',1,''],['FAZENDA','2-CAIXA (240)',2,'B']],opts);
+ const cd=extrairCD([['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','1-CAIXA (240)',8,'A',2,5],['CD - SP','2-CAIXA (240)',5,'B',0,5]],opts);
+ assert.equal(erros.length,3);assert.ok(erros.every(e=>e.linha===2));assert.equal(comparar(rom,dir,cd,[])[0].esperado,10);
+});
+test('Conflito de rastreamento: as duas linhas são identificadas e isoladas; duplicata idêntica conta uma só vez',()=>{
+ const erros=[],p=extrairParipassu([['Tipo Produto','Lote','Quantidade','Código de Rastreamento'],['5008-CAIXA (240)','A',240,'R1'],['5008-CAIXA (240)','B',480,'R1'],['5008-CAIXA (240)','C',240,'R2'],['5008-CAIXA (240)','C',240,'R2']],{onFalha:f=>erros.push(f)});
+ assert.deepEqual(erros.map(x=>x.linha),[2,3]);assert.equal(p.itens.length,1);assert.equal(p.itens[0].lote,'C');assert.equal(p.itens[0].saldo,1);
+});
+test('Erros de capacidade e quantidade no PariPassu não bloqueiam as demais linhas',()=>{
+ const erros=[],p=extrairParipassu([['Tipo Produto','Lote','Quantidade'],['10775-CAIXA (120)','A',240],['5008-CAIXA (240)','B','-1'],['8000-EMBALAGEM','C',120],['5008-CAIXA (240)','D',240]],{onFalha:f=>erros.push(f)});
+ assert.equal(erros.length,3);assert.equal(p.itens.length,1);assert.equal(p.itens[0].lote,'D');
+});

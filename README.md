@@ -17,3 +17,6 @@ Sistema independente do Romaneio 2.0. Três uploads locais: Romaneio, Direcionam
 ## Reaproveitamento
 Núcleo e leitor PariPassu extraídos do Romaneio 2.0. Biblioteca SheetJS reutilizada do teste local anterior (Apache-2.0, direitos autorais preservados).
 Testes: `node --test motor.test.mjs`.
+
+## v1.0.1 — conferência parcial
+Falhas de leitura por linha são apresentadas com arquivo, aba, linha Excel, SKU, lote, quantidade e motivo, também no Excel exportado. Registros válidos permanecem na conferência; SKU/lotes potencialmente afetados são provisórios e ficam fora dos indicadores confirmados. O botão ATUALIZAR AGORA recarrega a versão atual.
