@@ -92,3 +92,26 @@ test('Interface confirma candidato por linha, recalcula e exporta memória manua
  assert.equal($('linhas').rows.find(x=>x.cells[1].textContent==='L40.12.20.12.26').cells[6].textContent,'5');
  $('exportar').onclick();const w=lib.read(exported,{type:'buffer'});assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1})[1][8],'Confirmação manual');
 });
+test('Cadastro local mantém memória anterior, evita duplicatas e sugere novo lote/aviário',async()=>{
+ const chave='conferencia-paripassu-lotes-v1',chaveA='conferencia-paripassu-aviarios-v1';
+ const antes=JSON.parse(cache.get(chave)||'[]').length;
+ $('memSku').value='9101';$('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
+ assert.equal(JSON.parse(cache.get(chave)).length,antes+1);
+ $('memSku').value='9101';$('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
+ assert.equal(JSON.parse(cache.get(chave)).length,antes+1);
+ $('memBase').value='L41';$('memAviario').value='09';$('cadastrarAviario').onclick();
+ assert.deepEqual(JSON.parse(cache.get(chaveA)),[{base:'L41',aviario:'09'}]);
+ assert.ok($('listaAviarios').rows.some(r=>r.cells[0].textContent==='L41'&&r.cells[1].textContent==='09'));
+ $('buscaMemoria').value='L41.07';$('buscaMemoria').oninput();assert.equal($('listaMemoria').rows.length,1);
+ $('buscaMemoria').value='';$('buscaMemoria').oninput();
+ const dir=workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote']]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','9101-CAIXA (240)',3,'L41.XX.20.12.26']]]]);
+ await conferir(['rom','dir'],{dir});assert.equal($('qtdFalhas').textContent,'1');
+ const [seletor]=$('listaFalhas').rows[0].cells.at(-1).children;
+ assert.deepEqual(new Set(seletor.children.map(x=>x.value)),new Set(['','L41.07.20.12.26','L41.09.20.12.26']));
+ // Simulação de perda de armazenamento: o lote da planilha volta a alimentar a memória.
+ cache.clear();
+ const rom=workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['9101','L41.07.20.12.26',2]]]]);
+ await conferir(['rom','dir'],{rom,dir});assert.equal($('qtdFalhas').textContent,'0');
+ assert.ok(JSON.parse(cache.get(chave)).some(x=>x.sku==='9101'&&x.lote==='L41.07.20.12.26'));
+ assert.equal(cache.has(chaveA),false);
+});

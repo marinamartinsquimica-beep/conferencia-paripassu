@@ -31,3 +31,6 @@ Registros PariPassu identificados como estojo de 10 unidades, sem indicação de
 
 ## v1.0.4 — recuperação de lotes e aviários
 Candidatos com referências visíveis, confirmação por linha e memória ampliada; as regras de soma e sobreposição permanecem.
+
+## v1.0.5 — cadastro local de lotes e aviários
+A seção Memória local permite consultar todos os lotes aprendidos, adicionar um SKU e lote completo ou um vínculo de lote base/aviário. Apenas o navegador armazena esses dados. A memória anterior é preservada; novos cadastros são sugestões que exigem confirmação. Se o armazenamento do site for apagado, as próximas importações reconstroem a memória com as referências presentes nas planilhas. Não há envio de dados nem backup no GitHub.

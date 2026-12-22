@@ -1,5 +1,5 @@
 import { conferirEstoques } from './conferencia-estoques.mjs';
-import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.4';
+import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.5';
 export { extrairParipassu };
 export const norm = v => String(v ?? '').trim().toUpperCase();
 const header = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
@@ -76,7 +76,7 @@ export const coincide=(mascara,lote)=>{
  const a=partes(mascara),b=partes(lote);
  return completo(lote)&&a.length===b.length&&a.every((p,i)=>desconhecido(p)||p===b[i]);
 };
-export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],memoria=[],confirmacoes={}}){
+export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],memoria=[],aviarios=[],confirmacoes={}}){
  const indice=new Map(),falhas=[],recuperados=[],novaMemoria=new Map();
  const registrar=(itens,fonte)=>{
   for(const x of itens){
@@ -105,6 +105,10 @@ export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],mem
   // completar automaticamente a partir de outra data ou outro SKU.
   const a=partes(mascara);
   if(a.length===5&&/^L\d+$/.test(a[0])&&desconhecido(a[1])&&a.slice(2).every(p=>/^\d+$/.test(p))){
+   for(const ref of (Array.isArray(aviarios)?aviarios:[])){
+    const base=norm(ref?.base),aviario=norm(ref?.aviario);
+    if(base===a[0]&&/^\d+$/.test(aviario))sugerir([base,aviario,...a.slice(2)].join('.'),'Aviário cadastrado localmente — '+base+'.'+aviario);
+   }
    for(const ref of refs){
     const b=partes(ref.lote);
     if(b.length!==5||a[0]!==b[0]||!/^\d+$/.test(b[1]))continue;

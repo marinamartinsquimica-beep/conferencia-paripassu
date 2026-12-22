@@ -105,3 +105,13 @@ test('PariPassu com duas linhas de lote mascarado conserva as quantidades separa
  const b=reconciliarLotes({pari:p.itens,confirmacoes:{[a.falhas[0].id]:'L25.08.09.12.26',[a.falhas[1].id]:'L25.09.09.12.26'}});
  assert.deepEqual(b.pari.map(x=>[x.lote,x.saldo]),[['L25.08.09.12.26',1],['L25.09.09.12.26',2]]);
 });
+test('Vínculo de aviário manual sugere lote com mesma base e data, sem assumir saldo',()=>{
+ const dir=[d('5002','L25.XX.10.12.26',2),d('5002','L29.XX.10.12.26',1)];
+ const a=reconciliarLotes({dir,aviarios:[{base:'L25',aviario:'08'},{base:'L25',aviario:'09'}]});
+ assert.equal(a.dir.length,0);
+ assert.deepEqual(a.falhas[0].candidatos.map(c=>c.lote),['L25.08.10.12.26','L25.09.10.12.26']);
+ assert.equal(a.falhas[1].candidatos.length,0);
+ const b=reconciliarLotes({dir,aviarios:[{base:'L25',aviario:'08'}],confirmacoes:{[a.falhas[0].id]:'L25.08.10.12.26'}});
+ assert.equal(b.dir[0].saldo,2);assert.equal(b.recuperados[0].referencias,'Confirmação manual');
+ assert.deepEqual(b.memoria,[{sku:'5002',lote:'L25.08.10.12.26',manual:true}]);
+});

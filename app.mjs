@@ -1,4 +1,4 @@
-import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide} from './motor.mjs?v=1.0.4';
+import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide} from './motor.mjs?v=1.0.5';
 const $=id=>document.getElementById(id),ids=['rom','dir','pari'];let resultado=[],conferido=false,importacao=null;let confirmacoes={};
 const fmt=n=>n==null?'—':typeof n==='number'?n.toLocaleString('pt-BR',{maximumFractionDigits:6}):n;
 const soma=(a,c)=>a.reduce((s,x)=>s+(x[c]||0),0);
@@ -43,9 +43,49 @@ function render(){const b=$('linhas');b.replaceChildren();for(const r of filtrar
 }
 const status=(t,c='')=>{$('status').textContent=t;$('status').className=c;};
 const nomes={rom:'Romaneio',dir:'Direcionamento',pari:'Estoque PariPassu'};
-const chaveMemoria='conferencia-paripassu-lotes-v1';
-function lerMemoria(){try{return JSON.parse(localStorage.getItem(chaveMemoria)||'[]');}catch{return [];}}
-function salvarMemoria(lotes){try{localStorage.setItem(chaveMemoria,JSON.stringify(lotes));return true;}catch{return false;}}
+const chaveMemoria='conferencia-paripassu-lotes-v1',chaveAviarios='conferencia-paripassu-aviarios-v1';
+function lerLista(chave){try{const dados=JSON.parse(localStorage.getItem(chave)||'[]');return Array.isArray(dados)?dados:[];}catch{return [];}}
+function lerMemoria(){return lerLista(chaveMemoria);}
+function lerAviarios(){return lerLista(chaveAviarios);}
+function salvarLista(chave,lista){try{localStorage.setItem(chave,JSON.stringify(lista));return true;}catch{return false;}}
+function salvarMemoria(lotes){const ok=salvarLista(chaveMemoria,lotes);mostrarMemoria();return ok;}
+const loteValido=lote=>/^L\d+\.\d+\.\d{2}\.\d{2}\.\d{2,4}$/.test(lote);
+function mostrarMemoria(){
+ const lotes=lerMemoria(),aviarios=new Map(),filtro=norm($('buscaMemoria').value);
+ for(const x of lerAviarios()){const base=norm(x?.base),aviario=norm(x?.aviario);if(/^L\d+$/.test(base)&&/^\d+$/.test(aviario))aviarios.set(base+'.'+aviario,{base,aviario,origem:'Cadastro manual'});}
+ for(const x of lotes){const lote=norm(x?.lote);if(!loteValido(lote))continue;
+  const [base,aviario]=lote.split('.'),chave=base+'.'+aviario;
+  if(!aviarios.has(chave))aviarios.set(chave,{base,aviario,origem:'Lote registrado'});
+ }
+ $('contagemMemoria').textContent=lotes.length+' lotes · '+aviarios.size+' vínculos de aviário';
+ const tabela=$('listaMemoria'),ta=$('listaAviarios');tabela.replaceChildren();ta.replaceChildren();
+ const linha=(t,valores)=>{const tr=t.insertRow();for(const v of valores)tr.insertCell().textContent=v;};
+ for(const x of lotes.filter(x=>x&&(!filtro||norm(x.sku+' '+x.lote).includes(filtro))).sort((a,b)=>norm(a.lote).localeCompare(norm(b.lote),'pt-BR')||norm(a.sku).localeCompare(norm(b.sku),'pt-BR'))){
+  const lote=norm(x.lote);linha(tabela,[norm(x.sku),lote,loteValido(lote)?lote.split('.')[1]:'—',x.manual?'Confirmação / cadastro manual':'Planilha importada']);
+ }
+ for(const x of [...aviarios.values()].sort((a,b)=>(a.base+'.'+a.aviario).localeCompare(b.base+'.'+b.aviario,'pt-BR'))){
+  if(!filtro||norm(x.base+' '+x.aviario+' '+x.base+'.'+x.aviario).includes(filtro))linha(ta,[x.base,x.aviario,x.origem]);
+ }
+}
+const statusMemoria=t=>{$('statusMemoria').textContent=t;};
+$('cadastrarLote').onclick=()=>{
+ const sku=norm($('memSku').value),lote=norm($('memLote').value);
+ if(!/^\d+$/.test(sku)||!loteValido(lote)){statusMemoria('Informe o SKU numérico e o lote completo no formato L25.08.09.12.26.');return;}
+ const lista=lerMemoria();
+ if(lista.some(x=>norm(x?.sku)===sku&&norm(x?.lote)===lote)){statusMemoria('Este SKU e lote já estão na memória.');return;}
+ if(!salvarMemoria([...lista,{sku,lote,manual:true}])){statusMemoria('Não foi possível gravar no navegador.');return;}
+ $('memSku').value='';$('memLote').value='';statusMemoria('Lote cadastrado. Será usado como sugestão nas próximas conferências.');
+};
+$('cadastrarAviario').onclick=()=>{
+ const base=norm($('memBase').value),aviario=norm($('memAviario').value);
+ if(!/^L\d+$/.test(base)||!/^\d+$/.test(aviario)){statusMemoria('Informe o lote base (ex.: L25) e o aviário numérico (ex.: 08).');return;}
+ const lista=lerAviarios();
+ if(lista.some(x=>norm(x?.base)===base&&norm(x?.aviario)===aviario)){statusMemoria('Este vínculo já está cadastrado.');return;}
+ if(!salvarLista(chaveAviarios,[...lista,{base,aviario}])){statusMemoria('Não foi possível gravar no navegador.');return;}
+ $('memBase').value='';$('memAviario').value='';mostrarMemoria();statusMemoria('Aviário cadastrado. Será usado como sugestão nas próximas conferências.');
+};
+$('buscaMemoria').oninput=mostrarMemoria;
+mostrarMemoria();
 async function workbook(id){
  const f=$(id).files[0];if(!f)throw Error('Selecione a planilha '+nomes[id]+'.');
  return XLSX.read(await f.arrayBuffer(),{type:'array'});
@@ -81,7 +121,7 @@ $('conferir').onclick=async()=>{invalidar();$('conferir').disabled=true;
    dir=carregar('dir','f_direcionado_comercial','Direcionado',extrairDirecionado,[]),
    cd=carregar('dir','f_disponivel','Disponível CD',extrairCD,[]),
    p=carregar('pari','1. Estoque','Estoque PariPassu',extrairParipassu,{itens:[]});
-  const lotes=reconciliarLotes({rom,dir,cd,pari:p.itens,referencias,memoria:lerMemoria(),confirmacoes});
+  const lotes=reconciliarLotes({rom,dir,cd,pari:p.itens,referencias,memoria:lerMemoria(),aviarios:lerAviarios(),confirmacoes});
   if(!salvarMemoria(lotes.memoria))importacao.avisos.push('Memória local indisponível. A recuperação de lotes usa as referências das planilhas atuais.');
   importacao.falhas.push(...lotes.falhas.map(f=>({...locais[f.fonte],...f})));
   importacao.recuperados=lotes.recuperados.map(f=>({...locais[f.fonte],...f}));
