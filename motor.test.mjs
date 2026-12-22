@@ -71,7 +71,7 @@ test('XX ambíguo não é presumido, lotes afetados ficam provisórios, outros c
 });
 test('Memória usa apenas lotes completos de referências e nunca inventa candidato',()=>{
  const atual=reconciliarLotes({pari:[r('5002','L25.08.09.12.26',9)],dir:[d('5002','L26.07.09.12.26',5)]});
- assert.deepEqual(atual.memoria,[{sku:'5002',lote:'L25.08.09.12.26'}]);
+ assert.deepEqual(atual.memoria,[{sku:'5002',lote:'L25.08.09.12.26'},{sku:'5002',lote:'L26.07.09.12.26'}]);
  const v=reconciliarLotes({memoria:atual.memoria,dir:[d('5002','L25.XX.09.12.26',4),d('5003','L25.XX.09.12.26',7),d('5002','L25.XX.10.12.26',5)]});
  assert.equal(v.dir.length,1);assert.equal(v.dir[0].lote,'L25.08.09.12.26');assert.equal(v.recuperados[0].referencias,'Memória local');assert.equal(v.falhas.length,2);
 });
@@ -80,4 +80,28 @@ test('Estojos avulsos de 10 ovos não viram falhas nem caixas; embalagem fechada
  const erros=[],p=extrairParipassu([['Tipo Produto','Lote','Quantidade'],['5009-ESTOJO-JUMBO-10-UNIDADES','A',17],['5001-ESTOJO-MEDIO-10-UNIDADES','A',22],['5009-ESTOJO-JUMBO-10-UNIDADES (240)','A',720],['5001-ESTOJO MEDIO 10 UNIDADES (CAIXA 240 UN.)','A',480],['5009-ESTOJO-JUMBO-10-UNIDADES CAIXA','B',120],['5008-EMBALAGEM','C',120]],{onFalha:f=>erros.push(f)});
  assert.equal(p.estojosAvulsosIgnorados,2);assert.equal(erros.length,2);assert.deepEqual(erros.map(e=>e.linha),[6,7]);
  assert.deepEqual(p.itens.map(x=>[x.sku,x.saldo]),[['5009',3],['5001',2]]);
+});
+
+test('Referência Fazenda recupera CD sem somar saldo da Fazenda; aviário de outra data é só candidato',()=>{
+ const referencias=[],cd=extrairCD([['Origem','Tipo Produto','Quantidade (Cxs)','Lote'],['FAZENDA','5002-CAIXA (240)',100,'L25.08.09.12.26'],['CD - SP','5002-CAIXA (240)',4,'L25.X.09.12.26']],{onReferencia:r=>referencias.push(r)});
+ const a=reconciliarLotes({cd,referencias,dir:[d('5002','L25.XX.10.12.26',2)]});
+ assert.equal(a.cd[0].lote,'L25.08.09.12.26');assert.equal(a.falhas.length,1);
+ assert.equal(a.falhas[0].candidatos[0].lote,'L25.08.10.12.26');
+ assert.equal(comparar(a.rom,a.dir,a.cd,a.pari)[0].esperado,4);
+});
+test('Outro SKU não confirma automaticamente; confirmação individual e memória manual sem autoatribuição',()=>{
+ const entrada={rom:[r('9999','L25.08.09.12.26',1)],dir:[d('5002','L25.XX.09.12.26',3)]};
+ const a=reconciliarLotes(entrada),f=a.falhas[0];assert.equal(f.candidatos[0].lote,'L25.08.09.12.26');
+ const b=reconciliarLotes({...entrada,confirmacoes:{[f.id]:'L25.09.09.12.26'}});
+ assert.equal(b.dir[0].lote,'L25.09.09.12.26');assert.equal(b.recuperados[0].referencias,'Confirmação manual');
+ assert.ok(b.memoria.some(x=>x.manual&&x.lote==='L25.09.09.12.26'));
+ assert.equal(reconciliarLotes({...entrada,memoria:b.memoria}).dir.length,0);
+ assert.equal(reconciliarLotes({...entrada,confirmacoes:{[f.id]:'L25.09.10.12.26'}}).dir.length,0);
+});
+test('PariPassu com duas linhas de lote mascarado conserva as quantidades separadas para confirmação',()=>{
+ const p=extrairParipassu([['Tipo Produto','Lote','Quantidade'],['5002-CAIXA (240)','L25.XX.09.12.26',240],['5002-CAIXA (240)','L25.XX.09.12.26',480]]);
+ assert.deepEqual(p.itens.map(x=>[x.linha,x.saldo]),[[2,1],[3,2]]);
+ const a=reconciliarLotes({pari:p.itens});assert.equal(a.falhas.length,2);
+ const b=reconciliarLotes({pari:p.itens,confirmacoes:{[a.falhas[0].id]:'L25.08.09.12.26',[a.falhas[1].id]:'L25.09.09.12.26'}});
+ assert.deepEqual(b.pari.map(x=>[x.lote,x.saldo]),[['L25.08.09.12.26',1],['L25.09.09.12.26',2]]);
 });

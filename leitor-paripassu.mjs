@@ -77,19 +77,21 @@ export function extrairParipassu(linhas,{onFalha}={}){
   if(ignorados.has(a))continue;
   const {sku,lote,postura,ovos,ovosPorCaixa,registro}=a;
   try{
-   const chave=JSON.stringify([sku,lote.toUpperCase(),postura.toUpperCase()]),anterior=mapa.get(chave);
+   // Lotes mascarados podem pertencer a aviários diferentes: manter cada linha separada.
+   const mascara=lote.toUpperCase().split('.').some(p=>/^X+$/.test(p));
+   const chave=JSON.stringify([sku,lote.toUpperCase(),postura.toUpperCase(),mascara?registro.linha:null]),anterior=mapa.get(chave);
    if(anterior){
     if(anterior.ovosPorCaixa!==ovosPorCaixa)throw Error('Embalagens incompatíveis para SKU e lote.');
     if(!Number.isSafeInteger(anterior.ovos+ovos))throw Error('Volume de ovos excede o limite seguro.');
     anterior.ovos+=ovos;
-   }else mapa.set(chave,{sku,lote,postura,ovos,ovosPorCaixa});
+   }else mapa.set(chave,{sku,lote,postura,ovos,ovosPorCaixa,linha:registro.linha});
    linhasValidas++;
   }catch(e){falha(registro,e.message);}
  }
  if(!mapa.size&&!onFalha)throw Error('Nenhum produto embalado reconhecido no PariPassu. '+semSku+' produtos sem SKU ou ovos/caixa identificados. '+naoIdentificados.join(' | '));
  const itens=[...mapa.values()].map(x=>{
   if(x.ovos%x.ovosPorCaixa!==0)fracionadas++;
-  return {sku:x.sku,lote:x.lote,postura:x.postura,saldo:x.ovos/x.ovosPorCaixa,ovos:x.ovos,ovosPorCaixa:x.ovosPorCaixa};
+  return {sku:x.sku,lote:x.lote,postura:x.postura,saldo:x.ovos/x.ovosPorCaixa,ovos:x.ovos,ovosPorCaixa:x.ovosPorCaixa,linha:x.linha};
  });
  return {itens,produtosNaoIdentificados:semSku,divergenciasIdentificacao:naoIdentificados,industriaisIgnorados:industriais,estojosAvulsosIgnorados:estojosAvulsos,linhasValidas,caixasFracionadas:fracionadas,duplicadosIgnorados:duplicados,conflitosRastreabilidade:conflitos};
 }

@@ -11,7 +11,7 @@ Sistema independente do Romaneio 2.0. Três uploads locais: Romaneio, Direcionam
 - Sobreposição CD: menor quantidade entre o Direcionado de origem CD - SP e o Disponível CD para o mesmo SKU/lote.
 - Esperado = Romaneio + Direcionado + Disponível CD - sobreposição CD.
 - Falta = máximo entre zero e Esperado - PariPassu. PariPassu contabilizado uma única vez. Excedente é conforme.
-- Lotes com XX são recuperados antes da soma quando há um único lote completo de mesmo SKU e mesmos segmentos conhecidos no Romaneio, PariPassu ou memória local do navegador. Sem referência ou com mais de uma correspondência, a linha é isolada e detalhada nas falhas, sem inventar lotes. A memória guarda somente os pares SKU/lote completos das fontes de referência, não quantidades, e permanece neste navegador. A aba Lotes recuperados registra a origem de cada substituição.
+- Lotes com X/XX: recuperação automática somente por referência completa única do mesmo SKU e mesmos segmentos conhecidos. Romaneio, PariPassu, Direcionado, Disponível CD, Disponível Fazenda (apenas referência, sem volume) e memória local fornecem evidências. Outros SKUs compatíveis, aviários históricos e confirmações manuais anteriores são sugestões, sem atribuição automática. Em caso de dúvida escolha um candidato ou digite o lote conferido; a confirmação recalcula a conferência e registra a substituição no Excel. A memória guarda SKU/lote e indicação de confirmação manual, nunca volumes. Lotes mascarados do PariPassu são mantidos por linha para evitar juntar aviários diferentes.
 - Nenhuma planilha de operação é incluída neste repositório.
 
 ## Reaproveitamento
@@ -28,3 +28,6 @@ O aviso de atualização segue o Soma SKU: consulta version.json sem cache, apar
 
 ## v1.0.3 — estojos avulsos
 Registros PariPassu identificados como estojo de 10 unidades, sem indicação de caixa nem capacidade logística declarada/confirmada, são excluídos da conferência de caixas e contabilizados apenas em aviso informativo. Registros de caixas dos mesmos SKUs continuam sendo conferidos.
+
+## v1.0.4 — recuperação de lotes e aviários
+Candidatos com referências visíveis, confirmação por linha e memória ampliada; as regras de soma e sobreposição permanecem.

@@ -1,5 +1,5 @@
 import { conferirEstoques } from './conferencia-estoques.mjs';
-import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.3';
+import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.4';
 export { extrairParipassu };
 export const norm = v => String(v ?? '').trim().toUpperCase();
 const header = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
@@ -16,7 +16,7 @@ function encontrar(linhas, campos, nome){
  if(i<0)throw Error(nome+': cabeçalho obrigatório não encontrado ('+campos.join(', ')+').');
  return {i,h:linhas[i].map(header),registros:linhas.slice(i+1)};
 }
-function lerOrigem(linhas, modo,{onFalha}={}){
+function lerOrigem(linhas, modo,{onFalha,onReferencia}={}){
  const isCD=modo==='cd';
  const campos=['ORIGEM','TIPO PRODUTO','LOTE',isCD?'QUANTIDADE (CXS)':'QUANTIDADE'];
  const nome=isCD?'f_disponivel':'f_direcionado_comercial';
@@ -26,7 +26,11 @@ function lerOrigem(linhas, modo,{onFalha}={}){
  for(const [idx,r] of registros.entries()){
   const origem=header(r[o]), produto=val(r[p]), lote=val(r[l]);
   if(!origem&&!produto&&!lote)continue; // fórmulas nas linhas vazias do modelo
-  if(isCD&&origem&&origem!=='CD - SP')continue;
+  if(isCD&&origem&&origem!=='CD - SP'){
+   // Fazenda fornece referência de lote, jamais saldo CD.
+   if(origem==='FAZENDA'&&skuProduto(produto)&&lote)onReferencia?.({sku:skuProduto(produto),lote});
+   continue;
+  }
   const sku=skuProduto(produto),contexto=nome+' linha '+(i+idx+2);
   const registro={linha:i+idx+2,sku,lote,produto,origem,quantidade:r[q]??'',unidade:'caixas'};
   try{
@@ -63,42 +67,68 @@ export function extrairRomaneio(linhas,{onFalha}={}){
  }
  return itens;
 }
-// Apenas o segmento XX é desconhecido. SKU e todos os demais segmentos
-// permanecem obrigatoriamente iguais, sem inferir pela quantidade.
+// O segmento mascarado é desconhecido; os demais devem coincidir.
 const partes=lote=>norm(lote).split('.');
-const mascarado=lote=>partes(lote).includes('XX');
-const coincide=(mascara,completo)=>{
- const a=partes(mascara),b=partes(completo);
- return !mascarado(completo)&&a.length===b.length&&b.every(Boolean)&&a.every((p,i)=>p==='XX'||p===b[i]);
+const desconhecido=p=>/^X+$/i.test(p);
+const mascarado=lote=>partes(lote).some(desconhecido);
+const completo=lote=>!mascarado(lote)&&partes(lote).length>=2&&partes(lote).every(Boolean);
+export const coincide=(mascara,lote)=>{
+ const a=partes(mascara),b=partes(lote);
+ return completo(lote)&&a.length===b.length&&a.every((p,i)=>desconhecido(p)||p===b[i]);
 };
-export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],memoria=[]}){
- const indice=new Map(),falhas=[],recuperados=[];
+export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],memoria=[],confirmacoes={}}){
+ const indice=new Map(),falhas=[],recuperados=[],novaMemoria=new Map();
  const registrar=(itens,fonte)=>{
   for(const x of itens){
    const sku=norm(x?.sku),lote=norm(x?.lote);
-   if(!sku||mascarado(lote)||partes(lote).length<2||!partes(lote).every(Boolean))continue;
-   if(!indice.has(sku))indice.set(sku,new Map());
-   const lotes=indice.get(sku);
-   if(!lotes.has(lote))lotes.set(lote,new Set());
-   lotes.get(lote).add(fonte);
+   if(!sku||!completo(lote))continue;
+   const k=key({sku,lote}),manual=fonte==='Memória local'&&x.manual===true;
+   if(!indice.has(k))indice.set(k,{sku,lote,fontes:new Set(),automatico:false});
+   const ref=indice.get(k);ref.fontes.add(manual?'Memória — confirmação manual':fonte);
+   if(!manual)ref.automatico=true;
+   const anterior=novaMemoria.get(k);
+   if(!anterior||(!manual&&anterior.manual))novaMemoria.set(k,manual?{sku,lote,manual:true}:{sku,lote});
   }
  };
  registrar(Array.isArray(memoria)?memoria:[],'Memória local');
  registrar(rom,'Romaneio');registrar(pari,'Estoque PariPassu');
- const resolver=(itens,fonte)=>itens.flatMap(x=>{
+ registrar(dir,'Direcionado');registrar(cd,'Disponível CD');registrar(referencias,'Disponível Fazenda (referência)');
+ const refs=[...indice.values()];
+ const resolver=(itens,fonte)=>itens.flatMap((x,i)=>{
   if(!mascarado(x.lote))return [x];
-  const candidatos=[...(indice.get(norm(x.sku))||[])].filter(([lote])=>coincide(x.lote,lote));
-  const registro={fonte,linha:x.linha,sku:x.sku,lote:x.lote,produto:x.produto,origem:x.origem,quantidade:x.saldo,unidade:'caixas'};
-  if(candidatos.length!==1){
-   falhas.push({...registro,motivo:candidatos.length?'Lote ambíguo: '+candidatos.map(([lote])=>lote).join(' / ')+'. Conferir lote original.':'Nenhum lote completo correspondente no Romaneio, PariPassu ou memória local.'});
+  const sku=norm(x.sku),mascara=norm(x.lote),id=JSON.stringify([fonte,i,sku,mascara]);
+  const exatos=refs.filter(ref=>coincide(mascara,ref.lote));
+  const candidatos=new Map();
+  const sugerir=(lote,descricao)=>{if(!candidatos.has(lote))candidatos.set(lote,new Set());candidatos.get(lote).add(descricao);};
+  for(const ref of exatos)sugerir(ref.lote,(ref.sku===sku?'Mesmo SKU':'Outro SKU '+ref.sku)+' — '+[...ref.fontes].join(' + '));
+  // Histórico do aviário (segundo segmento): somente sugestão, nunca
+  // completar automaticamente a partir de outra data ou outro SKU.
+  const a=partes(mascara);
+  if(a.length===5&&/^L\d+$/.test(a[0])&&desconhecido(a[1])&&a.slice(2).every(p=>/^\d+$/.test(p))){
+   for(const ref of refs){
+    const b=partes(ref.lote);
+    if(b.length!==5||a[0]!==b[0]||!/^\d+$/.test(b[1]))continue;
+    const sugerido=[a[0],b[1],...a.slice(2)].join('.');
+    if(!candidatos.has(sugerido))sugerir(sugerido,'Aviário histórico '+b[1]+' — referência '+ref.lote+' / SKU '+ref.sku);
+   }
+  }
+  const lista=[...candidatos].map(([lote,f])=>({lote,referencias:[...f].join('; ')}));
+  const mesmos=exatos.filter(ref=>ref.sku===sku);
+  const escolhido=norm(confirmacoes[id]),manual=Boolean(escolhido&&coincide(mascara,escolhido));
+  const auto=mesmos.length===1&&mesmos[0].automatico?mesmos[0]:null;
+  const registro={id,fonte,linha:x.linha,sku:x.sku,lote:x.lote,produto:x.produto,origem:x.origem,quantidade:x.saldo,unidade:'caixas',candidatos:lista};
+  if(!manual&&!auto){
+   falhas.push({...registro,motivo:lista.length?'Lote a confirmar: '+lista.map(c=>c.lote).join(' / ')+'. Conferir lote original.':'Nenhum lote completo correspondente. Informe o lote conferido manualmente.'});
    return [];
   }
-  const [lote,referencias]=candidatos[0];
-  recuperados.push({...registro,loteCompleto:lote,referencias:[...referencias].join(' + ')});
+  const lote=manual?escolhido:auto.lote;
+  recuperados.push({...registro,loteCompleto:lote,referencias:manual?'Confirmação manual': [...auto.fontes].join(' + ')});
+  const k=key({sku,lote});
+  if(manual&&!novaMemoria.has(k))novaMemoria.set(k,{sku,lote,manual:true});
   return [{...x,lote}];
  });
- const novaMemoria=[...indice].flatMap(([sku,lotes])=>[...lotes.keys()].map(lote=>({sku,lote})));
- return {rom:resolver(rom,'Romaneio'),dir:resolver(dir,'Direcionado'),cd:resolver(cd,'Disponível CD'),pari:resolver(pari,'Estoque PariPassu'),falhas,recuperados,memoria:novaMemoria};
+ const resolvidos={rom:resolver(rom,'Romaneio'),dir:resolver(dir,'Direcionado'),cd:resolver(cd,'Disponível CD'),pari:resolver(pari,'Estoque PariPassu')};
+ return {...resolvidos,falhas,recuperados,memoria:[...novaMemoria.values()]};
 }
 // Lote completo + SKU, sem equivalências presumidas. Direcionado CD e
 // Disponível CD são o mesmo estoque, mas o Romaneio representa outro local.

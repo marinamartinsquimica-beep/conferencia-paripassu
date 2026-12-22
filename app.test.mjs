@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const require=createRequire(import.meta.url),lib=require('./vendor/xlsx.full.min.js');
 function workbook(sheets){const w=lib.utils.book_new();for(const [n,a] of sheets)lib.utils.book_append_sheet(w,lib.utils.aoa_to_sheet(a),n);const b=lib.write(w,{bookType:'xlsx',type:'buffer'});return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);}
-class El{constructor(){this.rows=[];this.cells=[];this.value='';this.textContent='';this.files=[];this.selectedOptions=[{textContent:'Todos os lotes'}];}replaceChildren(){this.rows=[];}insertRow(){const x=new El();this.rows.push(x);return x;}insertCell(){const x=new El();this.cells.push(x);return x;}addEventListener(){}}
-const els=new Map();globalThis.document={getElementById(id){if(!els.has(id))els.set(id,new El());return els.get(id);}};
+class El{constructor(){this.rows=[];this.cells=[];this.children=[];this.value='';this.textContent='';this.files=[];this.selectedOptions=[{textContent:'Todos os lotes'}];}replaceChildren(){this.rows=[];}insertRow(){const x=new El();this.rows.push(x);return x;}insertCell(){const x=new El();this.cells.push(x);return x;}appendChild(x){this.children.push(x);}setAttribute(){}addEventListener(){}}
+const els=new Map();globalThis.confirm=()=>true;globalThis.document={createElement:()=>new El(),getElementById(id){if(!els.has(id))els.set(id,new El());return els.get(id);}};
 const $=id=>document.getElementById(id);let exported;
 const cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v)};
 globalThis.XLSX={...lib,writeFile(wb){exported=lib.write(wb,{bookType:'xlsx',type:'buffer'});}};
@@ -79,4 +79,16 @@ test('Conferência e Excel: estojo avulso não é caixa nem falha e caixas do me
  assert.equal($('qtdFalhas').textContent,'0');assert.equal($('painelFalhas').hidden,true);assert.equal(linha[7],'3');assert.equal(linha[8],'0');assert.equal(linha[9],'Conforme');assert.match($('avisos').textContent,/2 linhas de estojos avulsos/);
  $('exportar').onclick();const w=lib.read(exported,{type:'buffer'});assert.equal(w.Sheets['Falhas na importação'],undefined);
  const r=lib.utils.sheet_to_json(w.Sheets['Conferência'],{header:1});assert.equal(r[1][7],3);assert.equal(r[1][8],0);
+});
+
+test('Interface confirma candidato por linha, recalcula e exporta memória manual auditável',async()=>{
+ const rom=workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['8001','L40.11.20.12.26',1],['8001','L40.12.20.12.26',2]]]]);
+ const dir=workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote']]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','8001-CAIXA (240)',3,'L40.XX.20.12.26']]]]);
+ await conferir(['rom','dir'],{rom,dir});assert.equal($('qtdFalhas').textContent,'1');
+ const [seletor,entrada,botao]=$('listaFalhas').rows[0].cells.at(-1).children;
+ assert.deepEqual(seletor.children.map(x=>x.value),['','L40.11.20.12.26','L40.12.20.12.26']);
+ entrada.value='L40.11.21.12.26';await botao.onclick();assert.equal($('qtdFalhas').textContent,'1');
+ seletor.value='L40.12.20.12.26';seletor.onchange();await botao.onclick();assert.equal($('qtdFalhas').textContent,'0');
+ assert.equal($('linhas').rows.find(x=>x.cells[1].textContent==='L40.12.20.12.26').cells[6].textContent,'5');
+ $('exportar').onclick();const w=lib.read(exported,{type:'buffer'});assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1})[1][8],'Confirmação manual');
 });
