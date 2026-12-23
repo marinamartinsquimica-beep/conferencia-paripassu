@@ -11,7 +11,7 @@ Sistema independente do Romaneio 2.0. Três uploads locais: Romaneio, Direcionam
 - Sobreposição CD: menor quantidade entre o Direcionado de origem CD - SP e o Disponível CD para o mesmo SKU/lote.
 - Esperado = Romaneio + Direcionado + Disponível CD - sobreposição CD.
 - Falta = máximo entre zero e Esperado - PariPassu. PariPassu contabilizado uma única vez. Excedente é conforme.
-- Lotes com X/XX: recuperação automática somente por referência completa única do mesmo SKU e mesmos segmentos conhecidos. Romaneio, PariPassu, Direcionado, Disponível CD, Disponível Fazenda (apenas referência, sem volume) e memória local fornecem evidências. Outros SKUs compatíveis, aviários históricos e confirmações manuais anteriores são sugestões, sem atribuição automática. Em caso de dúvida escolha um candidato ou digite o lote conferido; a confirmação recalcula a conferência e registra a substituição no Excel. A memória guarda SKU/lote e indicação de confirmação manual, nunca volumes. Lotes mascarados do PariPassu são mantidos por linha para evitar juntar aviários diferentes.
+- Lotes com X/XX: recuperação automática somente por referência completa única com os mesmos segmentos conhecidos, independentemente do SKU. Romaneio, PariPassu, Direcionado, Disponível CD, Disponível Fazenda (apenas referência, sem volume) e memória local fornecem evidências. Aviários históricos e confirmações manuais anteriores são sugestões, sem atribuição automática. Em caso de dúvida escolha um candidato ou digite o lote conferido; a confirmação recalcula a conferência e registra a substituição no Excel. A memória guarda lote completo e indicação de confirmação manual, nunca volumes. Lotes mascarados do PariPassu são mantidos por linha para evitar juntar aviários diferentes.
 - Nenhuma planilha de operação é incluída neste repositório.
 
 ## Reaproveitamento
@@ -33,4 +33,7 @@ Registros PariPassu identificados como estojo de 10 unidades, sem indicação de
 Candidatos com referências visíveis, confirmação por linha e memória ampliada; as regras de soma e sobreposição permanecem.
 
 ## v1.0.5 — cadastro local de lotes e aviários
-A seção Memória local permite consultar todos os lotes aprendidos, adicionar um SKU e lote completo ou um vínculo de lote base/aviário. Apenas o navegador armazena esses dados. A memória anterior é preservada; novos cadastros são sugestões que exigem confirmação. Se o armazenamento do site for apagado, as próximas importações reconstroem a memória com as referências presentes nas planilhas. Não há envio de dados nem backup no GitHub.
+A seção Memória local permite consultar todos os lotes aprendidos, adicionar um lote completo ou um vínculo de lote base/aviário. Apenas o navegador armazena esses dados. A memória anterior é preservada; novos cadastros são sugestões que exigem confirmação. Se o armazenamento do site for apagado, as próximas importações reconstroem a memória com as referências presentes nas planilhas. Não há envio de dados nem backup no GitHub.
+
+## v1.0.6 — memória independente do SKU
+A memória e a recuperação utilizam exclusivamente o lote completo, sem associação ao SKU. Os registros anteriores são migrados e deduplicados por lote, sem descartar referências válidas. Se mais de um lote completo corresponde à máscara, exige confirmação mesmo quando os SKUs são diferentes. A conferência das quantidades continua separada por SKU + lote para não misturar produtos distintos.

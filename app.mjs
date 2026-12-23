@@ -1,4 +1,4 @@
-import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide} from './motor.mjs?v=1.0.5';
+import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide,normalizarMemoriaLotes} from './motor.mjs?v=1.0.6';
 const $=id=>document.getElementById(id),ids=['rom','dir','pari'];let resultado=[],conferido=false,importacao=null;let confirmacoes={};
 const fmt=n=>n==null?'—':typeof n==='number'?n.toLocaleString('pt-BR',{maximumFractionDigits:6}):n;
 const soma=(a,c)=>a.reduce((s,x)=>s+(x[c]||0),0);
@@ -45,10 +45,10 @@ const status=(t,c='')=>{$('status').textContent=t;$('status').className=c;};
 const nomes={rom:'Romaneio',dir:'Direcionamento',pari:'Estoque PariPassu'};
 const chaveMemoria='conferencia-paripassu-lotes-v1',chaveAviarios='conferencia-paripassu-aviarios-v1';
 function lerLista(chave){try{const dados=JSON.parse(localStorage.getItem(chave)||'[]');return Array.isArray(dados)?dados:[];}catch{return [];}}
-function lerMemoria(){return lerLista(chaveMemoria);}
+function lerMemoria(){return normalizarMemoriaLotes(lerLista(chaveMemoria));}
 function lerAviarios(){return lerLista(chaveAviarios);}
 function salvarLista(chave,lista){try{localStorage.setItem(chave,JSON.stringify(lista));return true;}catch{return false;}}
-function salvarMemoria(lotes){const ok=salvarLista(chaveMemoria,lotes);mostrarMemoria();return ok;}
+function salvarMemoria(lotes){const ok=salvarLista(chaveMemoria,normalizarMemoriaLotes(lotes));mostrarMemoria();return ok;}
 const loteValido=lote=>/^L\d+\.\d+\.\d{2}\.\d{2}\.\d{2,4}$/.test(lote);
 function mostrarMemoria(){
  const lotes=lerMemoria(),aviarios=new Map(),filtro=norm($('buscaMemoria').value);
@@ -60,8 +60,8 @@ function mostrarMemoria(){
  $('contagemMemoria').textContent=lotes.length+' lotes · '+aviarios.size+' vínculos de aviário';
  const tabela=$('listaMemoria'),ta=$('listaAviarios');tabela.replaceChildren();ta.replaceChildren();
  const linha=(t,valores)=>{const tr=t.insertRow();for(const v of valores)tr.insertCell().textContent=v;};
- for(const x of lotes.filter(x=>x&&(!filtro||norm(x.sku+' '+x.lote).includes(filtro))).sort((a,b)=>norm(a.lote).localeCompare(norm(b.lote),'pt-BR')||norm(a.sku).localeCompare(norm(b.sku),'pt-BR'))){
-  const lote=norm(x.lote);linha(tabela,[norm(x.sku),lote,loteValido(lote)?lote.split('.')[1]:'—',x.manual?'Confirmação / cadastro manual':'Planilha importada']);
+ for(const x of lotes.filter(x=>x&&(!filtro||norm(x.lote).includes(filtro))).sort((a,b)=>norm(a.lote).localeCompare(norm(b.lote),'pt-BR'))){
+  const lote=norm(x.lote);linha(tabela,[lote,loteValido(lote)?lote.split('.')[1]:'—',x.manual?'Confirmação / cadastro manual':'Planilha importada']);
  }
  for(const x of [...aviarios.values()].sort((a,b)=>(a.base+'.'+a.aviario).localeCompare(b.base+'.'+b.aviario,'pt-BR'))){
   if(!filtro||norm(x.base+' '+x.aviario+' '+x.base+'.'+x.aviario).includes(filtro))linha(ta,[x.base,x.aviario,x.origem]);
@@ -69,12 +69,12 @@ function mostrarMemoria(){
 }
 const statusMemoria=t=>{$('statusMemoria').textContent=t;};
 $('cadastrarLote').onclick=()=>{
- const sku=norm($('memSku').value),lote=norm($('memLote').value);
- if(!/^\d+$/.test(sku)||!loteValido(lote)){statusMemoria('Informe o SKU numérico e o lote completo no formato L25.08.09.12.26.');return;}
+ const lote=norm($('memLote').value);
+ if(!loteValido(lote)){statusMemoria('Informe o lote completo no formato L25.08.09.12.26.');return;}
  const lista=lerMemoria();
- if(lista.some(x=>norm(x?.sku)===sku&&norm(x?.lote)===lote)){statusMemoria('Este SKU e lote já estão na memória.');return;}
- if(!salvarMemoria([...lista,{sku,lote,manual:true}])){statusMemoria('Não foi possível gravar no navegador.');return;}
- $('memSku').value='';$('memLote').value='';statusMemoria('Lote cadastrado. Será usado como sugestão nas próximas conferências.');
+ if(lista.some(x=>norm(x?.lote)===lote)){statusMemoria('Este lote já está na memória.');return;}
+ if(!salvarMemoria([...lista,{lote,manual:true}])){statusMemoria('Não foi possível gravar no navegador.');return;}
+ $('memLote').value='';statusMemoria('Lote cadastrado. Será usado como sugestão nas próximas conferências.');
 };
 $('cadastrarAviario').onclick=()=>{
  const base=norm($('memBase').value),aviario=norm($('memAviario').value);
@@ -85,6 +85,8 @@ $('cadastrarAviario').onclick=()=>{
  $('memBase').value='';$('memAviario').value='';mostrarMemoria();statusMemoria('Aviário cadastrado. Será usado como sugestão nas próximas conferências.');
 };
 $('buscaMemoria').oninput=mostrarMemoria;
+const memoriaAnterior=lerLista(chaveMemoria),memoriaMigrada=normalizarMemoriaLotes(memoriaAnterior);
+if(JSON.stringify(memoriaAnterior)!==JSON.stringify(memoriaMigrada)&&!salvarLista(chaveMemoria,memoriaMigrada))statusMemoria('Não foi possível atualizar a memória local. Os registros existentes foram preservados.');
 mostrarMemoria();
 async function workbook(id){
  const f=$(id).files[0];if(!f)throw Error('Selecione a planilha '+nomes[id]+'.');

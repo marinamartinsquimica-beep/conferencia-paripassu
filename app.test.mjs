@@ -14,7 +14,14 @@ const arquivos={
  rom:workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['5008','B',4]]]]),
  dir:workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','5008-CAIXA (240)',10,'B',6,4]]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','5008-CAIXA (240)',6,'B']]]]),
  pari:workbook([['1. Estoque',[['Tipo Produto','Lote','Quantidade'],['5008-CAIXA (240)','B',720]]]])};
+cache.set('conferencia-paripassu-lotes-v1',JSON.stringify([{sku:'1',lote:'L90.01.01.12.26'},{sku:'2',lote:'L90.01.01.12.26'},{sku:'3',lote:'L90.02.01.12.26',manual:true}]));
 await import('./app.mjs');
+test('Ao abrir a página, memória antiga é migrada localmente sem SKU',()=>{
+ assert.deepEqual(JSON.parse(cache.get('conferencia-paripassu-lotes-v1')),[{lote:'L90.01.01.12.26'},{lote:'L90.02.01.12.26',manual:true}]);
+ assert.equal($('listaMemoria').rows.length,2);
+ assert.deepEqual($('listaMemoria').rows[0].cells.map(c=>c.textContent),['L90.01.01.12.26','01','Planilha importada']);
+});
+
 async function conferir(ids,substituir={}){
  $('filtro').value='todos';
  for(const id of ['rom','dir','pari'])$(id).files=ids.includes(id)?[{name:id+'.xlsx',arrayBuffer:async()=>substituir[id]||arquivos[id]}]:[];
@@ -46,15 +53,15 @@ test('Uma planilha ainda não inicia a conferência',async()=>{
  await conferir(['rom']);assert.match($('status').textContent,/pelo menos duas/);assert.equal($('exportar').disabled,true);
 });
 
-test('Excel recupera lote completo, preserva memória e localiza XX sem referência',async()=>{
+test('Excel recupera lote completo em SKUs distintos e preserva memória',async()=>{
  const lote='L25.08.09.12.26',mascara='L25.XX.09.12.26';
  const dir=workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','5002-CAIXA (240)',10,mascara,6,4],['CD - SP','5003-CAIXA (240)',5,mascara,0,5]]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','5002-CAIXA (240)',6,mascara]]]]);
  const pari=workbook([['1. Estoque',[['Tipo Produto','Lote','Quantidade'],['5002-CAIXA (240)',lote,720]]]]);
  const linha=await conferir(['dir','pari'],{dir,pari});
- assert.equal(linha[1],lote);assert.deepEqual(linha.slice(2,9),['—','6','10','6','10','3','7']);assert.equal($('qtdFalhas').textContent,'1');
- assert.deepEqual($('listaFalhas').rows[0].cells.slice(0,6).map(x=>x.textContent),['Disponível CD','dir.xlsx','f_disponivel','3','5003',mascara]);
+ assert.equal(linha[1],lote);assert.deepEqual(linha.slice(2,9),['—','6','10','6','10','3','7']);assert.equal($('qtdFalhas').textContent,'0');
+ assert.ok($('linhas').rows.some(r=>r.cells[0].textContent==='5003'&&r.cells[1].textContent===lote));
  $('exportar').onclick();const w=lib.read(exported,{type:'buffer'}),r=lib.utils.sheet_to_json(w.Sheets['Conferência'],{header:1});
- assert.equal(r[1][1],lote);assert.equal(r.length,2);assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1}).length,3);
+ assert.equal(r[1][1],lote);assert.equal(r.length,3);assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1}).length,4);
  const linhaMemoria=await conferir(['rom','dir'],{dir});
  assert.ok($('linhas').rows.some(x=>x.cells[1].textContent===lote));assert.match($('avisos').textContent,/recuperadas/);
 });
@@ -95,9 +102,9 @@ test('Interface confirma candidato por linha, recalcula e exporta memória manua
 test('Cadastro local mantém memória anterior, evita duplicatas e sugere novo lote/aviário',async()=>{
  const chave='conferencia-paripassu-lotes-v1',chaveA='conferencia-paripassu-aviarios-v1';
  const antes=JSON.parse(cache.get(chave)||'[]').length;
- $('memSku').value='9101';$('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
+ $('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
  assert.equal(JSON.parse(cache.get(chave)).length,antes+1);
- $('memSku').value='9101';$('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
+ $('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
  assert.equal(JSON.parse(cache.get(chave)).length,antes+1);
  $('memBase').value='L41';$('memAviario').value='09';$('cadastrarAviario').onclick();
  assert.deepEqual(JSON.parse(cache.get(chaveA)),[{base:'L41',aviario:'09'}]);
@@ -112,6 +119,6 @@ test('Cadastro local mantém memória anterior, evita duplicatas e sugere novo l
  cache.clear();
  const rom=workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['9101','L41.07.20.12.26',2]]]]);
  await conferir(['rom','dir'],{rom,dir});assert.equal($('qtdFalhas').textContent,'0');
- assert.ok(JSON.parse(cache.get(chave)).some(x=>x.sku==='9101'&&x.lote==='L41.07.20.12.26'));
+ assert.ok(JSON.parse(cache.get(chave)).some(x=>!('sku' in x)&&x.lote==='L41.07.20.12.26'));
  assert.equal(cache.has(chaveA),false);
 });

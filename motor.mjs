@@ -1,5 +1,5 @@
 import { conferirEstoques } from './conferencia-estoques.mjs';
-import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.5';
+import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.6';
 export { extrairParipassu };
 export const norm = v => String(v ?? '').trim().toUpperCase();
 const header = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
@@ -76,18 +76,29 @@ export const coincide=(mascara,lote)=>{
  const a=partes(mascara),b=partes(lote);
  return completo(lote)&&a.length===b.length&&a.every((p,i)=>desconhecido(p)||p===b[i]);
 };
+// Migra a memória anterior (SKU/lote) sem perder lotes ou confirmações.
+export function normalizarMemoriaLotes(memoria){
+ const registros=new Map();
+ for(const x of Array.isArray(memoria)?memoria:[]){
+  const lote=norm(x?.lote);
+  if(!completo(lote))continue;
+  const manual=x.manual===true,anterior=registros.get(lote);
+  if(!anterior||(!manual&&anterior.manual))registros.set(lote,manual?{lote,manual:true}:{lote});
+ }
+ return [...registros.values()];
+}
 export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],memoria=[],aviarios=[],confirmacoes={}}){
  const indice=new Map(),falhas=[],recuperados=[],novaMemoria=new Map();
  const registrar=(itens,fonte)=>{
   for(const x of itens){
-   const sku=norm(x?.sku),lote=norm(x?.lote);
-   if(!sku||!completo(lote))continue;
-   const k=key({sku,lote}),manual=fonte==='Memória local'&&x.manual===true;
-   if(!indice.has(k))indice.set(k,{sku,lote,fontes:new Set(),automatico:false});
+   const lote=norm(x?.lote);
+   if(!completo(lote))continue;
+   const k=lote,manual=fonte==='Memória local'&&x.manual===true;
+   if(!indice.has(k))indice.set(k,{lote,fontes:new Set(),automatico:false});
    const ref=indice.get(k);ref.fontes.add(manual?'Memória — confirmação manual':fonte);
    if(!manual)ref.automatico=true;
    const anterior=novaMemoria.get(k);
-   if(!anterior||(!manual&&anterior.manual))novaMemoria.set(k,manual?{sku,lote,manual:true}:{sku,lote});
+   if(!anterior||(!manual&&anterior.manual))novaMemoria.set(k,manual?{lote,manual:true}:{lote});
   }
  };
  registrar(Array.isArray(memoria)?memoria:[],'Memória local');
@@ -100,9 +111,9 @@ export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],mem
   const exatos=refs.filter(ref=>coincide(mascara,ref.lote));
   const candidatos=new Map();
   const sugerir=(lote,descricao)=>{if(!candidatos.has(lote))candidatos.set(lote,new Set());candidatos.get(lote).add(descricao);};
-  for(const ref of exatos)sugerir(ref.lote,(ref.sku===sku?'Mesmo SKU':'Outro SKU '+ref.sku)+' — '+[...ref.fontes].join(' + '));
+  for(const ref of exatos)sugerir(ref.lote,[...ref.fontes].join(' + '));
   // Histórico do aviário (segundo segmento): somente sugestão, nunca
-  // completar automaticamente a partir de outra data ou outro SKU.
+  // completar automaticamente a partir de outra data.
   const a=partes(mascara);
   if(a.length===5&&/^L\d+$/.test(a[0])&&desconhecido(a[1])&&a.slice(2).every(p=>/^\d+$/.test(p))){
    for(const ref of (Array.isArray(aviarios)?aviarios:[])){
@@ -113,13 +124,12 @@ export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],mem
     const b=partes(ref.lote);
     if(b.length!==5||a[0]!==b[0]||!/^\d+$/.test(b[1]))continue;
     const sugerido=[a[0],b[1],...a.slice(2)].join('.');
-    if(!candidatos.has(sugerido))sugerir(sugerido,'Aviário histórico '+b[1]+' — referência '+ref.lote+' / SKU '+ref.sku);
+    if(!candidatos.has(sugerido))sugerir(sugerido,'Aviário histórico '+b[1]+' — referência '+ref.lote);
    }
   }
   const lista=[...candidatos].map(([lote,f])=>({lote,referencias:[...f].join('; ')}));
-  const mesmos=exatos.filter(ref=>ref.sku===sku);
   const escolhido=norm(confirmacoes[id]),manual=Boolean(escolhido&&coincide(mascara,escolhido));
-  const auto=mesmos.length===1&&mesmos[0].automatico?mesmos[0]:null;
+  const auto=exatos.length===1&&exatos[0].automatico?exatos[0]:null;
   const registro={id,fonte,linha:x.linha,sku:x.sku,lote:x.lote,produto:x.produto,origem:x.origem,quantidade:x.saldo,unidade:'caixas',candidatos:lista};
   if(!manual&&!auto){
    falhas.push({...registro,motivo:lista.length?'Lote a confirmar: '+lista.map(c=>c.lote).join(' / ')+'. Conferir lote original.':'Nenhum lote completo correspondente. Informe o lote conferido manualmente.'});
@@ -127,8 +137,7 @@ export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],mem
   }
   const lote=manual?escolhido:auto.lote;
   recuperados.push({...registro,loteCompleto:lote,referencias:manual?'Confirmação manual': [...auto.fontes].join(' + ')});
-  const k=key({sku,lote});
-  if(manual&&!novaMemoria.has(k))novaMemoria.set(k,{sku,lote,manual:true});
+  if(manual&&!novaMemoria.has(lote))novaMemoria.set(lote,{lote,manual:true});
   return [{...x,lote}];
  });
  const resolvidos={rom:resolver(rom,'Romaneio'),dir:resolver(dir,'Direcionado'),cd:resolver(cd,'Disponível CD'),pari:resolver(pari,'Estoque PariPassu')};
