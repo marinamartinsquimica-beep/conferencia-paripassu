@@ -8,18 +8,20 @@ function workbook(sheets){const w=lib.utils.book_new();for(const [n,a] of sheets
 class El{constructor(){this.rows=[];this.cells=[];this.children=[];this.value='';this.textContent='';this.files=[];this.selectedOptions=[{textContent:'Todos os lotes'}];}replaceChildren(){this.rows=[];}insertRow(){const x=new El();this.rows.push(x);return x;}insertCell(){const x=new El();this.cells.push(x);return x;}appendChild(x){this.children.push(x);}setAttribute(){}addEventListener(){}}
 const els=new Map();globalThis.confirm=()=>true;globalThis.document={createElement:()=>new El(),getElementById(id){if(!els.has(id))els.set(id,new El());return els.get(id);}};
 const $=id=>document.getElementById(id);let exported;
-const cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v)};
+const cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};
 globalThis.XLSX={...lib,writeFile(wb){exported=lib.write(wb,{bookType:'xlsx',type:'buffer'});}};
 const arquivos={
  rom:workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['5008','B',4]]]]),
  dir:workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','5008-CAIXA (240)',10,'B',6,4]]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','5008-CAIXA (240)',6,'B']]]]),
  pari:workbook([['1. Estoque',[['Tipo Produto','Lote','Quantidade'],['5008-CAIXA (240)','B',720]]]])};
 cache.set('conferencia-paripassu-lotes-v1',JSON.stringify([{sku:'1',lote:'L90.01.01.12.26'},{sku:'2',lote:'L90.01.01.12.26'},{sku:'3',lote:'L90.02.01.12.26',manual:true}]));
+cache.set('conferencia-paripassu-aviarios-v1',JSON.stringify([{base:'L90',aviario:'03'}]));
 await import('./app.mjs');
-test('Ao abrir a página, memória antiga é migrada localmente sem SKU',()=>{
- assert.deepEqual(JSON.parse(cache.get('conferencia-paripassu-lotes-v1')),[{lote:'L90.01.01.12.26'},{lote:'L90.02.01.12.26',manual:true}]);
- assert.equal($('listaMemoria').rows.length,2);
- assert.deepEqual($('listaMemoria').rows[0].cells.map(c=>c.textContent),['L90.01.01.12.26','01','Planilha importada']);
+test('Ao abrir, memória antiga vira pares sem SKU ou data e preserva cadastro anterior',()=>{
+ assert.equal(cache.has('conferencia-paripassu-lotes-v1'),false);
+ assert.deepEqual(JSON.parse(cache.get('conferencia-paripassu-aviarios-v1')),[{base:'L90',aviario:'03'},{base:'L90',aviario:'01'},{base:'L90',aviario:'02'}]);
+ assert.equal($('listaAviarios').rows.length,3);
+ assert.deepEqual($('listaAviarios').rows[0].cells.map(c=>c.textContent),['L90','01']);
 });
 
 async function conferir(ids,substituir={}){
@@ -63,7 +65,8 @@ test('Excel recupera lote completo em SKUs distintos e preserva memória',async(
  $('exportar').onclick();const w=lib.read(exported,{type:'buffer'}),r=lib.utils.sheet_to_json(w.Sheets['Conferência'],{header:1});
  assert.equal(r[1][1],lote);assert.equal(r.length,3);assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1}).length,4);
  const linhaMemoria=await conferir(['rom','dir'],{dir});
- assert.ok($('linhas').rows.some(x=>x.cells[1].textContent===lote));assert.match($('avisos').textContent,/recuperadas/);
+ assert.equal($('qtdFalhas').textContent,'3');
+ assert.match($('listaFalhas').rows[0].cells[12].textContent,/L25.08.09.12.26/);
 });
 test('Aviso de atualização como no Soma SKU: somente versão superior e consulta sem cache',async()=>{
  const script=readFileSync(new URL('./update.js',import.meta.url),'utf8');
@@ -99,26 +102,48 @@ test('Interface confirma candidato por linha, recalcula e exporta memória manua
  assert.equal($('linhas').rows.find(x=>x.cells[1].textContent==='L40.12.20.12.26').cells[6].textContent,'5');
  $('exportar').onclick();const w=lib.read(exported,{type:'buffer'});assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1})[1][8],'Confirmação manual');
 });
-test('Cadastro local mantém memória anterior, evita duplicatas e sugere novo lote/aviário',async()=>{
+test('Cadastro local evita duplicatas e sugere aviários usando data atual',async()=>{
  const chave='conferencia-paripassu-lotes-v1',chaveA='conferencia-paripassu-aviarios-v1';
- const antes=JSON.parse(cache.get(chave)||'[]').length;
- $('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
- assert.equal(JSON.parse(cache.get(chave)).length,antes+1);
- $('memLote').value='L41.07.20.12.26';$('cadastrarLote').onclick();
- assert.equal(JSON.parse(cache.get(chave)).length,antes+1);
- $('memBase').value='L41';$('memAviario').value='09';$('cadastrarAviario').onclick();
- assert.deepEqual(JSON.parse(cache.get(chaveA)),[{base:'L41',aviario:'09'}]);
+ const antes=JSON.parse(cache.get(chaveA)||'[]').length;
+ const cadastrar=aviario=>{$('memBase').value='L41';$('memAviario').value=aviario;$('cadastrarAviario').onclick();};
+ cadastrar('07');cadastrar('07');cadastrar('09');
+ assert.equal(JSON.parse(cache.get(chaveA)).length,antes+2);
  assert.ok($('listaAviarios').rows.some(r=>r.cells[0].textContent==='L41'&&r.cells[1].textContent==='09'));
- $('buscaMemoria').value='L41.07';$('buscaMemoria').oninput();assert.equal($('listaMemoria').rows.length,1);
+ $('buscaMemoria').value='L41.07';$('buscaMemoria').oninput();assert.equal($('listaAviarios').rows.length,1);
  $('buscaMemoria').value='';$('buscaMemoria').oninput();
- const dir=workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote']]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','9101-CAIXA (240)',3,'L41.XX.20.12.26']]]]);
+ const dir=workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote']]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','9101-CAIXA (240)',3,'L41.XX.21.12.26']]]]);
  await conferir(['rom','dir'],{dir});assert.equal($('qtdFalhas').textContent,'1');
- const [seletor]=$('listaFalhas').rows[0].cells.at(-1).children;
- assert.deepEqual(new Set(seletor.children.map(x=>x.value)),new Set(['','L41.07.20.12.26','L41.09.20.12.26']));
- // Simulação de perda de armazenamento: o lote da planilha volta a alimentar a memória.
+ const [seletor,entrada,botao]=$('listaFalhas').rows[0].cells.at(-1).children;
+ assert.deepEqual(new Set(seletor.children.map(x=>x.value)),new Set(['','L41.07.21.12.26','L41.09.21.12.26']));
+ seletor.value='L41.07.21.12.26';seletor.onchange();await botao.onclick();
+ assert.equal($('qtdFalhas').textContent,'0');
+ $('exportar').onclick();const w=lib.read(exported,{type:'buffer'});
+ assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1})[1][6],'L41.07.21.12.26');
+ assert.equal(cache.has(chave),false);assert.ok(JSON.parse(cache.get(chaveA)).every(x=>Object.keys(x).sort().join(',')==='aviario,base'));
  cache.clear();
- const rom=workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['9101','L41.07.20.12.26',2]]]]);
+ const rom=workbook([['Romaneio Total',[['SKU','LOTE COMPLETO','CX'],['9101','L41.07.21.12.26',2]]]]);
  await conferir(['rom','dir'],{rom,dir});assert.equal($('qtdFalhas').textContent,'0');
- assert.ok(JSON.parse(cache.get(chave)).some(x=>!('sku' in x)&&x.lote==='L41.07.20.12.26'));
- assert.equal(cache.has(chaveA),false);
+ assert.deepEqual(JSON.parse(cache.get(chaveA)),[{base:'L41',aviario:'07'}]);assert.equal(cache.has(chave),false);
+});
+test('Migração com gravação bloqueada conserva chave antiga; reabertura recupera vínculos',async()=>{
+ const chave='conferencia-paripassu-lotes-v1',chaveA='conferencia-paripassu-aviarios-v1';
+ cache.clear();const velha=JSON.stringify([{sku:'42',lote:'L80.04.01.12.26'},{lote:'L80.04.02.12.26'}]);cache.set(chave,velha);cache.set(chaveA,JSON.stringify([{base:'L80',aviario:'06'}]));
+ const salvar=localStorage.setItem;
+ localStorage.setItem=()=>{throw Error('quota');};
+ try{await import('./app.mjs?falha');assert.equal(cache.get(chave),velha);assert.match($('statusMemoria').textContent,/preservados/);assert.equal($('listaAviarios').rows.length,2);}
+ finally{localStorage.setItem=salvar;}
+ await import('./app.mjs?reabertura');assert.equal(cache.has(chave),false);
+ assert.deepEqual(JSON.parse(cache.get(chaveA)),[{base:'L80',aviario:'06'},{base:'L80',aviario:'04'}]);
+ await import('./app.mjs?novamente');assert.equal($('listaAviarios').rows.length,2);
+});
+test('HTML oferece apenas cadastro de base e aviário e carrega versão nova',()=>{
+ const h=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ assert.match(h,/id="memBase"/);assert.match(h,/id="memAviario"/);assert.doesNotMatch(h,/id="(?:memLote|cadastrarLote|listaMemoria)"/);
+ assert.match(h,/name="app-version" content="1.0.7"/);assert.match(h,/app.mjs\?v=1.0.7/);
+ assert.equal(JSON.parse(readFileSync(new URL('./version.json',import.meta.url),'utf8')).version,'1.0.7');
+});
+test('Atualizar agora recarrega na versão anunciada sem limpar memória local',()=>{
+ const antes=JSON.stringify([...cache]);let url;globalThis.location={href:'https://example.test/conferencia-paripassu/?v=1.0.6',replace:v=>url=v};
+ $('atualizar').dataset={version:'1.0.7'};$('atualizar').onclick();
+ assert.equal(new URL(url).searchParams.get('v'),'1.0.7');assert.equal(JSON.stringify([...cache]),antes);
 });

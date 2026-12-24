@@ -71,9 +71,9 @@ test('XX ambíguo não é presumido, lotes afetados ficam provisórios, outros c
 });
 test('Memória usa apenas lotes completos de referências e nunca inventa candidato',()=>{
  const atual=reconciliarLotes({pari:[r('5002','L25.08.09.12.26',9)],dir:[d('5002','L26.07.09.12.26',5)]});
- assert.deepEqual(atual.memoria,[{lote:'L25.08.09.12.26'},{lote:'L26.07.09.12.26'}]);
+ assert.deepEqual(atual.memoria,[{base:'L25',aviario:'08'},{base:'L26',aviario:'07'}]);
  const v=reconciliarLotes({memoria:atual.memoria,dir:[d('5002','L25.XX.09.12.26',4),d('5003','L25.XX.09.12.26',7),d('5002','L25.XX.10.12.26',5)]});
- assert.equal(v.dir.length,2);assert.ok(v.dir.every(x=>x.lote==='L25.08.09.12.26'));assert.equal(v.recuperados[0].referencias,'Memória local');assert.equal(v.falhas.length,1);
+ assert.equal(v.dir.length,0);assert.equal(v.falhas.length,3);assert.deepEqual(v.falhas.map(f=>f.candidatos[0].lote),['L25.08.09.12.26','L25.08.09.12.26','L25.08.10.12.26']);
 });
 
 test('Estojos avulsos de 10 ovos não viram falhas nem caixas; embalagem fechada do mesmo SKU preservada',()=>{
@@ -92,7 +92,7 @@ test('Referência Fazenda recupera CD sem somar saldo da Fazenda; aviário de ou
 test('Mesmo lote em outro SKU recupera a máscara, sem transferir volumes entre SKUs',()=>{
  const entrada={rom:[r('9999','L25.08.09.12.26',1)],dir:[d('5002','L25.XX.09.12.26',3)]};
  const a=reconciliarLotes(entrada);assert.equal(a.falhas.length,0);assert.equal(a.dir[0].lote,'L25.08.09.12.26');
- assert.deepEqual(a.memoria,[{lote:'L25.08.09.12.26'}]);
+ assert.deepEqual(a.memoria,[{base:'L25',aviario:'08'}]);
  const comparacao=comparar(a.rom,a.dir,a.cd,a.pari);
  assert.deepEqual(Object.fromEntries(comparacao.map(x=>[x.sku,x.esperado])),{'5002':3,'9999':1});
 });
@@ -101,14 +101,14 @@ test('Lotes distintos de outros SKUs geram ambiguidade; confirmação manual con
  const a=reconciliarLotes(entrada),f=a.falhas[0];assert.deepEqual(f.candidatos.map(c=>c.lote),['L25.08.09.12.26','L25.09.09.12.26']);
  const b=reconciliarLotes({...entrada,confirmacoes:{[f.id]:'L25.10.09.12.26'}});
  assert.equal(b.dir[0].lote,'L25.10.09.12.26');assert.equal(b.recuperados[0].referencias,'Confirmação manual');
- assert.ok(b.memoria.some(x=>x.manual&&x.lote==='L25.10.09.12.26'));
+ assert.ok(b.memoria.some(x=>x.base==='L25'&&x.aviario==='10'));
  assert.equal(reconciliarLotes({...entrada,memoria:b.memoria}).dir.length,0);
  assert.equal(reconciliarLotes({...entrada,confirmacoes:{[f.id]:'L25.09.10.12.26'}}).dir.length,0);
 });
-test('Migração da memória antiga remove SKU e deduplica o lote sem perder confirmação manual',()=>{
+test('Migração remove SKU e data e preserva os vínculos confirmados',()=>{
  const antiga=[{sku:'1',lote:'L25.08.09.12.26',manual:true},{sku:'2',lote:'L25.08.09.12.26'},{sku:'3',lote:'L25.09.09.12.26',manual:true}];
  const nova=normalizarMemoriaLotes(antiga);
- assert.deepEqual(nova,[{lote:'L25.08.09.12.26'},{lote:'L25.09.09.12.26',manual:true}]);
+ assert.deepEqual(nova,[{base:'L25',aviario:'08'},{base:'L25',aviario:'09'}]);
  assert.deepEqual(normalizarMemoriaLotes(nova),nova);
 });
 test('PariPassu com duas linhas de lote mascarado conserva as quantidades separadas para confirmação',()=>{
@@ -126,5 +126,19 @@ test('Vínculo de aviário manual sugere lote com mesma base e data, sem assumir
  assert.equal(a.falhas[1].candidatos.length,0);
  const b=reconciliarLotes({dir,aviarios:[{base:'L25',aviario:'08'}],confirmacoes:{[a.falhas[0].id]:'L25.08.10.12.26'}});
  assert.equal(b.dir[0].saldo,2);assert.equal(b.recuperados[0].referencias,'Confirmação manual');
- assert.deepEqual(b.memoria,[{lote:'L25.08.10.12.26',manual:true}]);
+ assert.deepEqual(b.memoria,[{base:'L25',aviario:'08'}]);
+});
+
+test('Migração combina datas e vínculos, preserva zeros e é idempotente',()=>{
+ const a=normalizarMemoriaLotes([{base:'l25',aviario:'08'},{base:'L25',aviario:'07'}],[{sku:'9',lote:'L25.08.09.12.26'},{lote:'L25.08.10.12.26'},{lote:'L25.07.11.12.26',manual:true},{lote:'L25.XX.11.12.26'},{lote:'L25.99'}]);
+ assert.deepEqual(a,[{base:'L25',aviario:'08'},{base:'L25',aviario:'07'}]);
+ assert.deepEqual(normalizarMemoriaLotes(a,a),a);
+ const v=reconciliarLotes({memoria:a,dir:[d('1','L25.XX.11.12.26',7),d('2','L25.XX.XX.12.26',11)]});
+ assert.deepEqual(v.falhas[0].candidatos.map(x=>x.lote),['L25.08.11.12.26','L25.07.11.12.26']);
+ assert.equal(v.falhas[1].candidatos.length,0);
+});
+test('Mesmo lote completo em SKUs diferentes mantém faltas separadas',()=>{
+ const lote='L25.08.11.12.26';
+ const a=comparar([r('1',lote,7),r('2',lote,11)],[],[],[r('1',lote,7),r('2',lote,8)]);
+ assert.deepEqual(Object.fromEntries(a.map(x=>[x.sku,x.falta])),{'1':0,'2':3});
 });

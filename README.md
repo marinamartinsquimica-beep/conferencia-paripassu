@@ -11,7 +11,7 @@ Sistema independente do Romaneio 2.0. Três uploads locais: Romaneio, Direcionam
 - Sobreposição CD: menor quantidade entre o Direcionado de origem CD - SP e o Disponível CD para o mesmo SKU/lote.
 - Esperado = Romaneio + Direcionado + Disponível CD - sobreposição CD.
 - Falta = máximo entre zero e Esperado - PariPassu. PariPassu contabilizado uma única vez. Excedente é conforme.
-- Lotes com X/XX: recuperação automática somente por referência completa única com os mesmos segmentos conhecidos, independentemente do SKU. Romaneio, PariPassu, Direcionado, Disponível CD, Disponível Fazenda (apenas referência, sem volume) e memória local fornecem evidências. Aviários históricos e confirmações manuais anteriores são sugestões, sem atribuição automática. Em caso de dúvida escolha um candidato ou digite o lote conferido; a confirmação recalcula a conferência e registra a substituição no Excel. A memória guarda lote completo e indicação de confirmação manual, nunca volumes. Lotes mascarados do PariPassu são mantidos por linha para evitar juntar aviários diferentes.
+- Lotes com X/XX: recuperação automática somente por referência completa única com os mesmos segmentos conhecidos, independentemente do SKU. Romaneio, PariPassu, Direcionado, Disponível CD, Disponível Fazenda (apenas referência, sem volume) fornecem evidências atuais. Os vínculos históricos de lote base e aviário oferecem sugestões, sem atribuição automática. Em caso de dúvida escolha um candidato ou digite o lote conferido; a confirmação recalcula a conferência e registra a substituição no Excel. A memória guarda exclusivamente lote base e aviário, nunca SKU, data de postura ou volumes. Lotes mascarados do PariPassu são mantidos por linha para evitar juntar aviários diferentes.
 - Nenhuma planilha de operação é incluída neste repositório.
 
 ## Reaproveitamento
@@ -37,3 +37,6 @@ A seção Memória local permite consultar todos os lotes aprendidos, adicionar 
 
 ## v1.0.6 — memória independente do SKU
 A memória e a recuperação utilizam exclusivamente o lote completo, sem associação ao SKU. Os registros anteriores são migrados e deduplicados por lote, sem descartar referências válidas. Se mais de um lote completo corresponde à máscara, exige confirmação mesmo quando os SKUs são diferentes. A conferência das quantidades continua separada por SKU + lote para não misturar produtos distintos.
+
+## v1.0.7 — memória de lote base e aviário
+Migração local dos registros antigos e dos aviários cadastrados: deduplica por par, preserva zeros à esquerda e múltiplos aviários por base. O cadastro e a lista não exigem lote completo. O lote completo é reconstruído com a postura da entrada atual; somente referência completa única da planilha atual permite recuperação automática. A memória fornece sugestões para confirmação por linha. A chave antiga é removida apenas após gravação verificada da nova lista. A conferência e o Excel continuam por SKU + lote completo.
