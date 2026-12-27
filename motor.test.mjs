@@ -69,12 +69,39 @@ test('XX ambíguo não é presumido, lotes afetados ficam provisórios, outros c
  const rows=classificarFalhas(comparar(v.rom,v.dir,v.cd,v.pari),v.falhas);
  assert.equal(rows.filter(x=>x.revisar).length,2);assert.equal(rows.find(x=>x.sku==='4998').revisar,false);
 });
-test('Memória usa apenas lotes completos de referências e nunca inventa candidato',()=>{
+
+test('Regra revisada: recuperar somente sugestão única já cadastrada',()=>{
  const atual=reconciliarLotes({pari:[r('5002','L25.08.09.12.26',9)],dir:[d('5002','L26.07.09.12.26',5)]});
  assert.deepEqual(atual.memoria,[{base:'L25',aviario:'08'},{base:'L26',aviario:'07'}]);
- const v=reconciliarLotes({memoria:atual.memoria,dir:[d('5002','L25.XX.09.12.26',4),d('5003','L25.XX.09.12.26',7),d('5002','L25.XX.10.12.26',5)]});
- assert.equal(v.dir.length,0);assert.equal(v.falhas.length,3);assert.deepEqual(v.falhas.map(f=>f.candidatos[0].lote),['L25.08.09.12.26','L25.08.09.12.26','L25.08.10.12.26']);
+ const a=reconciliarLotes({"memoria":[{"base":"L25","aviario":"08"},{"base":"L26","aviario":"07"}],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}]});
+ assert.deepEqual(a.dir,[{"sku":"5002","lote":"L25.08.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.08.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.08.10.12.26","saldo":5,"origem":"CD - SP"}]);assert.deepEqual(a.falhas,[]);assert.deepEqual(a.memoria,[{"base":"L25","aviario":"08"},{"base":"L26","aviario":"07"}]);
 });
+test('Regra revisada: não criar vínculo a partir de memória vazia',()=>{
+ const a=reconciliarLotes({"memoria":[],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}]});assert.deepEqual(a.dir,[]);assert.deepEqual(JSON.parse(JSON.stringify(a.falhas)),[{"id":"[\"Direcionado\",0,\"5002\",\"L25.XX.09.12.26\"]","fonte":"Direcionado","sku":"5002","lote":"L25.XX.09.12.26","origem":"CD - SP","quantidade":4,"unidade":"caixas","candidatos":[],"motivo":"Nenhum lote completo correspondente. Informe o lote conferido manualmente."},{"id":"[\"Direcionado\",1,\"5003\",\"L25.XX.09.12.26\"]","fonte":"Direcionado","sku":"5003","lote":"L25.XX.09.12.26","origem":"CD - SP","quantidade":7,"unidade":"caixas","candidatos":[],"motivo":"Nenhum lote completo correspondente. Informe o lote conferido manualmente."},{"id":"[\"Direcionado\",2,\"5002\",\"L25.XX.10.12.26\"]","fonte":"Direcionado","sku":"5002","lote":"L25.XX.10.12.26","origem":"CD - SP","quantidade":5,"unidade":"caixas","candidatos":[],"motivo":"Nenhum lote completo correspondente. Informe o lote conferido manualmente."}]);
+});
+test('Regra revisada: preservar confirmação manual como alternativa',()=>{
+ const input={"memoria":[{"base":"L25","aviario":"08"},{"base":"L26","aviario":"07"}],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}]},before=[{"id":"[\"Direcionado\",0,\"5002\",\"L25.XX.09.12.26\"]","fonte":"Direcionado","sku":"5002","lote":"L25.XX.09.12.26","origem":"CD - SP","quantidade":4,"unidade":"caixas","candidatos":[{"lote":"L25.08.09.12.26","referencias":"Vínculo de aviário — L25.08"}],"motivo":"Lote a confirmar: L25.08.09.12.26. Conferir lote original."},{"id":"[\"Direcionado\",1,\"5003\",\"L25.XX.09.12.26\"]","fonte":"Direcionado","sku":"5003","lote":"L25.XX.09.12.26","origem":"CD - SP","quantidade":7,"unidade":"caixas","candidatos":[{"lote":"L25.08.09.12.26","referencias":"Vínculo de aviário — L25.08"}],"motivo":"Lote a confirmar: L25.08.09.12.26. Conferir lote original."},{"id":"[\"Direcionado\",2,\"5002\",\"L25.XX.10.12.26\"]","fonte":"Direcionado","sku":"5002","lote":"L25.XX.10.12.26","origem":"CD - SP","quantidade":5,"unidade":"caixas","candidatos":[{"lote":"L25.08.10.12.26","referencias":"Vínculo de aviário — L25.08"}],"motivo":"Lote a confirmar: L25.08.10.12.26. Conferir lote original."}];
+ const choices=Object.fromEntries(before.map(x=>[x.id,x.candidatos[0].lote]));
+ const a=reconciliarLotes({...input,confirmacoes:choices});assert.deepEqual(a.dir,[{"sku":"5002","lote":"L25.08.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.08.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.08.10.12.26","saldo":5,"origem":"CD - SP"}]);assert.deepEqual(a.falhas,[]);
+});
+
+test('Fonte comprovada autoriza normalização com sufixo divergente; identidade original preservada',()=>{
+ const r=reconciliarLotes({"memoria":[],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}],"pari":[{"sku":"5002","lote":"L25.08.01.12.26","saldo":4,"origem":"CD - SP"}]});
+ assert.deepEqual(r.dir,[{"sku":"5002","lote":"L25.08.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.08.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.08.10.12.26","saldo":5,"origem":"CD - SP"}]);assert.equal(r.falhas.length,0);
+});
+test('Referência integral sem volume normaliza identidade sem criar saldo da fonte',()=>{
+ const r=reconciliarLotes({"memoria":[],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}],"jlRefsAutoridade":[{"lote":"L25.08.01.12.26"}]});assert.deepEqual(r.dir,[{"sku":"5002","lote":"L25.08.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.08.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.08.10.12.26","saldo":5,"origem":"CD - SP"}]);assert.equal(r.falhas.length,0);assert.equal(r.pari.length,0);
+});
+test('Conflito entre registro válido e referência documental não permite decidir',()=>{
+ const r=reconciliarLotes({"memoria":[],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}],"pari":[{"sku":"5002","lote":"L25.08.01.12.26","saldo":4,"origem":"CD - SP"}],"jlRefsAutoridade":[{"lote":"L25.09.01.12.26"}]});assert.equal(r.dir.length,0);assert.equal(r.falhas.length,3);
+});
+test('Fonte não autorizada não substitui cadastro nem evidência',()=>{
+ const r=reconciliarLotes({"memoria":[],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}],"rom":[{"sku":"5002","lote":"L25.08.01.12.26","saldo":4,"origem":"CD - SP"}]});assert.equal(r.dir.length,0);assert.equal(r.falhas.length,3);
+});
+test('Duas possibilidades da fonte comprovada não autorizam adivinhação',()=>{
+ const r=reconciliarLotes({"memoria":[],"dir":[{"sku":"5002","lote":"L25.XX.09.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5003","lote":"L25.XX.09.12.26","saldo":7,"origem":"CD - SP"},{"sku":"5002","lote":"L25.XX.10.12.26","saldo":5,"origem":"CD - SP"}],"pari":[{"sku":"5002","lote":"L25.08.01.12.26","saldo":4,"origem":"CD - SP"},{"sku":"5002","lote":"L25.09.01.12.26","saldo":4,"origem":"CD - SP"}]});assert.equal(r.dir.length,0);assert.equal(r.falhas.length,3);
+});
+
 
 test('Estojos avulsos de 10 ovos não viram falhas nem caixas; embalagem fechada do mesmo SKU preservada',()=>{
  const erros=[],p=extrairParipassu([['Tipo Produto','Lote','Quantidade'],['5009-ESTOJO-JUMBO-10-UNIDADES','A',17],['5001-ESTOJO-MEDIO-10-UNIDADES','A',22],['5009-ESTOJO-JUMBO-10-UNIDADES (240)','A',720],['5001-ESTOJO MEDIO 10 UNIDADES (CAIXA 240 UN.)','A',480],['5009-ESTOJO-JUMBO-10-UNIDADES CAIXA','B',120],['5008-EMBALAGEM','C',120]],{onFalha:f=>erros.push(f)});
@@ -153,3 +180,8 @@ test("JL expectativa confirmada aaafaefe783706d1b4fa escala 2",()=>{const x=comp
 test("JL expectativa confirmada 8af4fb3bda7adcb934da escala 2",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 6}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 10}], []])[0];assert.equal(x["sobreposicao"],4);assert.equal(x["esperado"],16);});
 test("JL expectativa confirmada 904a374be48de32187b9 escala 2",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4, "origem": "JL-OUTRA-ORIGEM"}], [], []])[0];assert.equal(x["sobreposicao"],4);assert.equal(x["esperado"],4);});
 test("JL expectativa confirmada 4bdf3197c993d25c155a escala 2",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4}], []])[0];assert.equal(x["sobreposicao"],4);assert.equal(x["esperado"],8);});
+
+test('Identidade documental completa permanece disponível, mesmo com quantidade inválida',()=>{
+ const erros=[],refs=[];const r=extrairParipassu([["Tipo Produto","Lote","Quantidade","Qtd. Caixas"],["5008-CAIXA (240)","L25.08.09.12.26","",99]],{onFalha:e=>erros.push(e),onReferencia:e=>refs.push(e)});
+ assert.deepEqual(refs,[{lote:"L25.08.09.12.26"}]);assert.equal(r.itens.length,0);assert.equal(erros.length,1);
+});

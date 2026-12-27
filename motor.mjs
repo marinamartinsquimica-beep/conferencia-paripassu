@@ -1,5 +1,5 @@
 import { conferirEstoques } from './conferencia-estoques.mjs';
-import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.9';
+import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.10';
 export { extrairParipassu };
 export const norm = v => String(v ?? '').trim().toUpperCase();
 const header = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
@@ -88,7 +88,7 @@ export function normalizarMemoriaLotes(...listas){
  }
  return [...registros.values()];
 }
-export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],memoria=[],aviarios=[],confirmacoes={}}){
+export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],memoria=[],aviarios=[],confirmacoes={},jlRefsAutoridade=[]}){
  const indice=new Map(),falhas=[],recuperados=[];
  const historico=normalizarMemoriaLotes(memoria,aviarios);
  const registrar=(itens,fonte)=>{
@@ -109,21 +109,25 @@ export function reconciliarLotes({rom=[],dir=[],cd=[],pari=[],referencias=[],mem
   const sku=norm(x.sku),mascara=norm(x.lote),id=JSON.stringify([fonte,i,sku,mascara]);
   const exatos=refs.filter(ref=>coincide(mascara,ref.lote));
   const candidatos=new Map();
+  const jlMemoriaVerificada=new Set();
   const sugerir=(lote,descricao)=>{if(!candidatos.has(lote))candidatos.set(lote,new Set());candidatos.get(lote).add(descricao);};
   for(const ref of exatos)sugerir(ref.lote,[...ref.fontes].join(' + '));
   // Histórico do aviário (segundo segmento): somente sugestão, nunca
   // completar automaticamente a partir de outra data.
   const a=partes(mascara);
   if(a.length===5&&/^L\d+$/.test(a[0])&&desconhecido(a[1])&&a.slice(2).every(p=>/^\d+$/.test(p))){
-   for(const ref of novaMemoria){
+   const jlMemoriaComprovada=normalizarMemoriaLotes(historico,pari,jlRefsAutoridade);
+   const jlCandidatosFonte=normalizarMemoriaLotes(novaMemoria,jlRefsAutoridade);
+   for(const ref of jlCandidatosFonte){
     if(ref.base!==a[0])continue;
     const sugerido=[ref.base,ref.aviario,...a.slice(2)].join('.');
+    if(jlMemoriaComprovada.some(jlRegistro=>jlRegistro.base===ref.base&&jlRegistro.aviario===ref.aviario))jlMemoriaVerificada.add(sugerido);
     if(!candidatos.has(sugerido))sugerir(sugerido,'Vínculo de aviário — '+ref.base+'.'+ref.aviario);
    }
   }
   const lista=[...candidatos].map(([lote,f])=>({lote,referencias:[...f].join('; ')}));
   const escolhido=norm(confirmacoes[id]),manual=Boolean(escolhido&&coincide(mascara,escolhido));
-  const auto=exatos.length===1?exatos[0]:null;
+  const auto=exatos.length===1?exatos[0]:(exatos.length===0&&lista.length===1&&jlMemoriaVerificada.has(lista[0].lote)?{lote:lista[0].lote,fontes:new Set(["Vínculo comprovado — "+lista[0].referencias])}:null);
   const registro={id,fonte,linha:x.linha,sku:x.sku,lote:x.lote,produto:x.produto,origem:x.origem,quantidade:x.saldo,unidade:'caixas',candidatos:lista};
   if(!manual&&!auto){
    falhas.push({...registro,motivo:lista.length?'Lote a confirmar: '+lista.map(c=>c.lote).join(' / ')+'. Conferir lote original.':'Nenhum lote completo correspondente. Informe o lote conferido manualmente.'});

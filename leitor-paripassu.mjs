@@ -23,7 +23,7 @@ export function lerOvosPorCaixaProduto(produto){
 }
 
 // onFalha registra a linha problemática e mantém as demais importáveis.
-export function extrairParipassu(linhas,{onFalha}={}){
+export function extrairParipassu(linhas,{onFalha,onReferencia}={}){
  const cab=linhas.findIndex(l=>l.some(v=>normalizar(v)==='TIPO PRODUTO')&&l.some(v=>normalizar(v)==='QUANTIDADE')&&l.some(v=>normalizar(v)==='LOTE'));
  if(cab<0)throw Error('Cabeçalho PariPassu não encontrado: Tipo Produto, Lote e Quantidade.');
  const h=linhas[cab].map(normalizar),iProduto=h.indexOf('TIPO PRODUTO'),iLote=h.indexOf('LOTE'),iOvos=h.indexOf('QUANTIDADE'),iRastro=h.indexOf('CODIGO DE RASTREAMENTO'),iPostura=h.indexOf('POSTURA')>=0?h.indexOf('POSTURA'):h.indexOf('DATA DE POSTURA');
@@ -32,6 +32,7 @@ export function extrairParipassu(linhas,{onFalha}={}){
  for(const [idx,linha] of linhas.slice(cab+1).entries()){
   if(linha.every(v=>String(v??'').trim()===''))continue;
   const produto=String(linha[iProduto]??'').trim(),lote=String(linha[iLote]??'').trim(),sku=produto.match(/^(\d+)\s*-/)?.[1]||'',bruto=linha[iOvos];
+  if(typeof onReferencia==='function'&&/^L\d+\.\d+\.\d{2}\.\d{2}\.\d{2,4}$/.test(normalizar(lote)))onReferencia({lote});
   if(/INDUSTRI/i.test(normalizar(produto))){industriais++;continue;}
   const postura=iPostura<0?'':String(linha[iPostura]??'').trim(),rastro=iRastro<0?'':String(linha[iRastro]??'').trim();
   const registro={linha:cab+idx+2,sku,lote,produto,quantidade:bruto??'',unidade:'ovos',rastro};

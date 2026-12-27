@@ -48,3 +48,9 @@ A regra de agregação de `comparar` nesta versão passa a calcular `sobreposica
 
 ## v1.0.9 — alteração expressa de regra
 O campo CODIGO DE RASTREAMENTO deixa de agrupar ou excluir registros da conferência; demais validações e identidade principal são preservadas. A expectativa anterior de associação pelo campo auxiliar foi substituída, conforme pedido explícito. Esta regra atual prevalece sobre referências anteriores ao agrupamento por esse campo.
+
+
+## v1.0.10 — recuperação por evidência verificada
+Uma sugestão única proveniente de vínculo já cadastrado pode preencher automaticamente a máscara com os segmentos atuais preservados quando não há referência exata. Múltiplos candidatos ou memória vazia continuam bloqueados para confirmação. A regra anterior que exigia confirmar mesmo um único vínculo já cadastrado foi substituída. Os demais critérios de quantidade, identificação e agrupamento permanecem.
+A coleta de referências completas também identifica vínculos nos registros excluídos do cálculo, sem somar seus volumes. Vínculos ainda ausentes são apresentados para cadastro local, sem inventar valores.
+A fonte explicitamente indicada (Estoque PariPassu) também comprova vínculos únicos mesmo com sufixo diferente; os segmentos variáveis da entrada permanecem inalterados. A chave de comparação e o cálculo não mudam.

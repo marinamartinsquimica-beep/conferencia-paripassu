@@ -1,4 +1,4 @@
-import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide,normalizarMemoriaLotes} from './motor.mjs?v=1.0.9';
+import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide,normalizarMemoriaLotes} from './motor.mjs?v=1.0.10';
 const $=id=>document.getElementById(id),ids=['rom','dir','pari'];let resultado=[],conferido=false,importacao=null;let confirmacoes={};
 const fmt=n=>n==null?'—':typeof n==='number'?n.toLocaleString('pt-BR',{maximumFractionDigits:6}):n;
 const soma=(a,c)=>a.reduce((s,x)=>s+(x[c]||0),0);
@@ -109,6 +109,7 @@ $('conferir').onclick=async()=>{invalidar();$('conferir').disabled=true;
   importacao={arquivos,enviados,avisos:[],falhas:[]};
   const wbs=await Promise.allSettled(ids.map(id=>enviados[id]?workbook(id):Promise.resolve(null)));
   const locais={},referencias=[];
+  const jlRefsDocumento=[];
   const carregar=(id,aba,fonte,leitor,vazio,unica=false)=>{
    if(!enviados[id])return vazio;
    let local={fonte,arquivo:arquivos[ids.indexOf(id)],aba};
@@ -116,14 +117,19 @@ $('conferir').onclick=async()=>{invalidar();$('conferir').disabled=true;
    try{
     const wb=wbs[ids.indexOf(id)];if(wb.status==='rejected')throw wb.reason;
     const s=sheet(wb.value,aba,unica);local={...local,aba:s.aba};locais[fonte]=local;
-    return leitor(s.linhas,{onFalha,onReferencia:r=>referencias.push(r)});
+    return leitor(s.linhas,{onFalha,onReferencia:r=>fonte==="Estoque PariPassu"?jlRefsDocumento.push(r):referencias.push(r)});
    }catch(e){onFalha({motivo:e.message||String(e)});return vazio;}
   };
   const rom=carregar('rom','Romaneio Total','Romaneio',extrairRomaneio,[],true),
    dir=carregar('dir','f_direcionado_comercial','Direcionado',extrairDirecionado,[]),
    cd=carregar('dir','f_disponivel','Disponível CD',extrairCD,[]),
    p=carregar('pari','1. Estoque','Estoque PariPassu',extrairParipassu,{itens:[]});
-  const lotes=reconciliarLotes({rom,dir,cd,pari:p.itens,referencias,memoria:lerMemoria(),confirmacoes});
+  const jlMemoriaAntesFonte=lerMemoria();
+  const lotes=reconciliarLotes({rom,dir,cd,pari:p.itens,referencias,memoria:jlMemoriaAntesFonte,confirmacoes,jlRefsAutoridade:jlRefsDocumento});
+  const jlVinculosFonte=normalizarMemoriaLotes(jlRefsDocumento).filter(v=>!normalizarMemoriaLotes(jlMemoriaAntesFonte).some(y=>y.base===v.base&&y.aviario===v.aviario)&&lotes.memoria.some(y=>y.base===v.base&&y.aviario===v.aviario));
+  if(jlVinculosFonte.length)importacao.avisos.push("Novos vínculos comprovados pela fonte indicada e incorporados à memória: "+jlVinculosFonte.map(v=>v.base+ "." +v.aviario).join(", "));
+  const jlNovosVinculos=normalizarMemoriaLotes(jlRefsDocumento).filter(v=>!lotes.memoria.some(y=>y.base===v.base&&y.aviario===v.aviario));
+  if(jlNovosVinculos.length)importacao.avisos.push("Novos vínculos encontrados nas referências completas; cadastre na memória local: "+jlNovosVinculos.map(v=>v.base+ "." +v.aviario).join(", "));
   if(!salvarMemoria(lotes.memoria))importacao.avisos.push('Não foi possível salvar a memória local. Os vínculos já existentes foram preservados.');
   mostrarMemoria();
   importacao.falhas.push(...lotes.falhas.map(f=>({...locais[f.fonte],...f})));

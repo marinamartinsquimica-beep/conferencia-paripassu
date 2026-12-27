@@ -65,8 +65,8 @@ test('Excel recupera lote completo em SKUs distintos e preserva memória',async(
  $('exportar').onclick();const w=lib.read(exported,{type:'buffer'}),r=lib.utils.sheet_to_json(w.Sheets['Conferência'],{header:1});
  assert.equal(r[1][1],lote);assert.equal(r.length,3);assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1}).length,4);
  const linhaMemoria=await conferir(['rom','dir'],{dir});
- assert.equal($('qtdFalhas').textContent,'3');
- assert.match($('listaFalhas').rows[0].cells[12].textContent,/L25.08.09.12.26/);
+ assert.equal($("qtdFalhas").textContent,'0');
+ assert.equal(linhaMemoria[1],lote);
 });
 test('Aviso de atualização como no Soma SKU: somente versão superior e consulta sem cache',async()=>{
  const script=readFileSync(new URL('./update.js',import.meta.url),'utf8');
@@ -139,11 +139,43 @@ test('Migração com gravação bloqueada conserva chave antiga; reabertura recu
 test('HTML oferece apenas cadastro de base e aviário e carrega versão nova',()=>{
  const h=readFileSync(new URL('./index.html',import.meta.url),'utf8');
  assert.match(h,/id="memBase"/);assert.match(h,/id="memAviario"/);assert.doesNotMatch(h,/id="(?:memLote|cadastrarLote|listaMemoria)"/);
- assert.match(h,/name="app-version" content="1.0.9"/);assert.match(h,/app.mjs\?v=1.0.9/);
- assert.equal(JSON.parse(readFileSync(new URL('./version.json',import.meta.url),'utf8')).version,'1.0.9');
+ assert.match(h,/name="app-version" content="1.0.10"/);assert.match(h,/app.mjs\?v=1.0.10/);
+ assert.equal(JSON.parse(readFileSync(new URL('./version.json',import.meta.url),'utf8')).version,'1.0.10');
 });
 test('Atualizar agora recarrega na versão anunciada sem limpar memória local',()=>{
  const antes=JSON.stringify([...cache]);let url;globalThis.location={href:'https://example.test/conferencia-paripassu/?v=1.0.6',replace:v=>url=v};
- $('atualizar').dataset={version:'1.0.9'};$('atualizar').onclick();
- assert.equal(new URL(url).searchParams.get('v'),'1.0.9');assert.equal(JSON.stringify([...cache]),antes);
+ $('atualizar').dataset={version:'1.0.10'};$('atualizar').onclick();
+ assert.equal(new URL(url).searchParams.get('v'),'1.0.10');assert.equal(JSON.stringify([...cache]),antes);
+});
+
+test('Novos vínculos documentais são avisados uma vez e respeitam cadastro local',async()=>{
+ const w=workbook([["1. Estoque",[["Tipo Produto","Lote","Quantidade","Qtd. Caixas"],["5008-CAIXA (240)","L10025.08.09.12.26","",99],["5008-CAIXA (240)","L10025.08.09.12.26","",99]]]]);
+ await conferir(["rom","pari"],{pari:w});
+ assert.equal($("avisos").textContent.split("L10025.08").length-1,1);
+ $("memBase").value="L10025";$("memAviario").value="08";$("cadastrarAviario").onclick();
+ await conferir(["rom","pari"],{pari:w});
+ assert.ok(!$("avisos").textContent.includes("L10025.08"));
+});
+
+test('Vínculo comprovado novo é informado uma vez e depois reconhecido sem aviso repetido',async()=>{
+ const w=workbook([["1. Estoque",[["Tipo Produto","Lote","Quantidade","Qtd. Caixas"],["5008-CAIXA (240)","L10026.08.09.12.26",2160,99],["5008-CAIXA (240)","L10026.08.09.12.26",2160,99]]]]);
+ await conferir(["rom","pari"],{pari:w});
+ assert.equal($("avisos").textContent.split("L10026.08").length-1,1);
+ await conferir(["rom","pari"],{pari:w});
+ assert.ok(!$("avisos").textContent.includes("L10026.08"));
+});
+
+test('Excel: fonte com outra data identifica o vínculo, mas não transfere saldo entre datas',async()=>{
+ const lote="L10027.08.09.12.26",mascara="L10027.XX.09.12.26",jlFonteOutraData="L10027.08.01.12.26";
+ const dir=workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','5002-CAIXA (240)',10,mascara,6,4],['CD - SP','5003-CAIXA (240)',5,mascara,0,5]]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','5002-CAIXA (240)',6,mascara]]]]);
+ const pari=workbook([['1. Estoque',[['Tipo Produto','Lote','Quantidade'],['5002-CAIXA (240)',jlFonteOutraData,720]]]]);
+ const jlPlanilhaCompleta=workbook([['f_disponivel',[['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','5002-CAIXA (240)',10,lote,6,4],['CD - SP','5003-CAIXA (240)',5,lote,0,5]]],['f_direcionado_comercial',[['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','5002-CAIXA (240)',6,lote]]]]);
+ await conferir(['dir','pari'],{dir,pari});
+ assert.equal($("qtdFalhas").textContent,'0');
+ const masked=$("linhas").rows.map(r=>r.cells.map(c=>c.textContent));
+ assert.ok(masked.some(r=>r.includes(lote)));
+ assert.ok(!masked.some(r=>r.includes(jlFonteOutraData)));
+ await conferir(['dir','pari'],{dir:jlPlanilhaCompleta,pari});
+ const explicit=$("linhas").rows.map(r=>r.cells.map(c=>c.textContent));
+ assert.deepEqual(masked,explicit);
 });
