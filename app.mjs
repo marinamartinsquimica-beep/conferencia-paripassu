@@ -1,4 +1,4 @@
-import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide,normalizarMemoriaLotes} from './motor.mjs?v=1.0.7';
+import {norm,extrairRomaneio,extrairDirecionado,extrairCD,extrairParipassu,comparar,classificarFalhas,reconciliarLotes,coincide,normalizarMemoriaLotes} from './motor.mjs?v=1.0.8';
 const $=id=>document.getElementById(id),ids=['rom','dir','pari'];let resultado=[],conferido=false,importacao=null;let confirmacoes={};
 const fmt=n=>n==null?'—':typeof n==='number'?n.toLocaleString('pt-BR',{maximumFractionDigits:6}):n;
 const soma=(a,c)=>a.reduce((s,x)=>s+(x[c]||0),0);

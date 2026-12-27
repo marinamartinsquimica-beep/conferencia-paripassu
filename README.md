@@ -40,3 +40,7 @@ A memória e a recuperação utilizam exclusivamente o lote completo, sem associ
 
 ## v1.0.7 — memória de lote base e aviário
 Migração local dos registros antigos e dos aviários cadastrados: deduplica por par, preserva zeros à esquerda e múltiplos aviários por base. O cadastro e a lista não exigem lote completo. O lote completo é reconstruído com a postura da entrada atual; somente referência completa única da planilha atual permite recuperação automática. A memória fornece sugestões para confirmação por linha. A chave antiga é removida apenas após gravação verificada da nova lista. A conferência e o Excel continuam por SKU + lote completo.
+
+
+## v1.0.8 — mudança supervisionada
+A regra de agregação de `comparar` nesta versão passa a calcular `sobreposicao` como `Math.min(a.direcionado,a.cd+a.romaneio)`, substituindo a sobreposição anterior nessa função. A identidade e demais comportamentos são preservados.

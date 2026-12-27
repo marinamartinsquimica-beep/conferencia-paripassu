@@ -1,5 +1,5 @@
 import { conferirEstoques } from './conferencia-estoques.mjs';
-import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.7';
+import { extrairParipassu } from './leitor-paripassu.mjs?v=1.0.8';
 export { extrairParipassu };
 export const norm = v => String(v ?? '').trim().toUpperCase();
 const header = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
@@ -148,7 +148,7 @@ export function comparar(romaneio,direcionado,cd,pari){
  for(const x of direcionado){const a=get(x),q=n(x.saldo,'Direcionado');a.direcionado+=q;if(header(x.origem)==='CD - SP')a.direcionadoCD+=q;}
  for(const x of cd)get(x).cd+=n(x.saldo,'CD');
  const linhas=[...m.values()].filter(a=>a.romaneio+a.direcionado+a.cd>0).map(a=>{
-  const sobreposicao=Math.min(a.direcionadoCD,a.cd);
+  const sobreposicao=Math.min(a.direcionado,a.cd+a.romaneio);
   // Só caixas direcionadas da origem CD - SP podem estar no disponível CD.
   // Quantidades maiores em uma das duas fontes permanecem contabilizadas.
   const esperado=a.romaneio+a.direcionado+a.cd-sobreposicao;

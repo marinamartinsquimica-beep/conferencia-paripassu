@@ -99,7 +99,7 @@ test('Interface confirma candidato por linha, recalcula e exporta memória manua
  assert.deepEqual(seletor.children.map(x=>x.value),['','L40.11.20.12.26','L40.12.20.12.26']);
  entrada.value='L40.11.21.12.26';await botao.onclick();assert.equal($('qtdFalhas').textContent,'1');
  seletor.value='L40.12.20.12.26';seletor.onchange();await botao.onclick();assert.equal($('qtdFalhas').textContent,'0');
- assert.equal($('linhas').rows.find(x=>x.cells[1].textContent==='L40.12.20.12.26').cells[6].textContent,'5');
+ assert.equal($('linhas').rows.find(x=>x.cells[1].textContent==='L40.12.20.12.26').cells[6].textContent,'3');
  $('exportar').onclick();const w=lib.read(exported,{type:'buffer'});assert.equal(lib.utils.sheet_to_json(w.Sheets['Lotes recuperados'],{header:1})[1][8],'Confirmação manual');
 });
 test('Cadastro local evita duplicatas e sugere aviários usando data atual',async()=>{
@@ -139,11 +139,11 @@ test('Migração com gravação bloqueada conserva chave antiga; reabertura recu
 test('HTML oferece apenas cadastro de base e aviário e carrega versão nova',()=>{
  const h=readFileSync(new URL('./index.html',import.meta.url),'utf8');
  assert.match(h,/id="memBase"/);assert.match(h,/id="memAviario"/);assert.doesNotMatch(h,/id="(?:memLote|cadastrarLote|listaMemoria)"/);
- assert.match(h,/name="app-version" content="1.0.7"/);assert.match(h,/app.mjs\?v=1.0.7/);
- assert.equal(JSON.parse(readFileSync(new URL('./version.json',import.meta.url),'utf8')).version,'1.0.7');
+ assert.match(h,/name="app-version" content="1.0.8"/);assert.match(h,/app.mjs\?v=1.0.8/);
+ assert.equal(JSON.parse(readFileSync(new URL('./version.json',import.meta.url),'utf8')).version,'1.0.8');
 });
 test('Atualizar agora recarrega na versão anunciada sem limpar memória local',()=>{
  const antes=JSON.stringify([...cache]);let url;globalThis.location={href:'https://example.test/conferencia-paripassu/?v=1.0.6',replace:v=>url=v};
- $('atualizar').dataset={version:'1.0.7'};$('atualizar').onclick();
- assert.equal(new URL(url).searchParams.get('v'),'1.0.7');assert.equal(JSON.stringify([...cache]),antes);
+ $('atualizar').dataset={version:'1.0.8'};$('atualizar').onclick();
+ assert.equal(new URL(url).searchParams.get('v'),'1.0.8');assert.equal(JSON.stringify([...cache]),antes);
 });

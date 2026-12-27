@@ -10,7 +10,7 @@ test('leitura integrada: CD filtrado; conversão ovos/caixa; romaneio somado',()
  const cd=extrairCD([['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','5008-CAIXA (240)',10,'L1',6,4],['FAZENDA','5008-CAIXA (240)',50,'L1',0,50]]);
  const p=extrairParipassu([['Tipo Produto','Lote','Quantidade','Qtd. Caixas'],['5008-CAIXA (240)','L1',2160,99]]);
  const t=comparar(rom,dir,cd,p.itens)[0];
- assert.equal(t.esperado,16);assert.equal(t.sobreposicao,6);assert.equal(t.paripassu,9);assert.equal(t.falta,7);
+ assert.equal(t.esperado,14);assert.equal(t.sobreposicao,8);assert.equal(t.paripassu,9);assert.equal(t.falta,5);
 });
 test('CD e direcionado em comum contam uma vez; somente em uma origem soma',()=>{
  const arr=comparar([], [d('1','A',7),d('2','B',3),d('4','D',9)], [c('1','A',10,3),c('3','C',5,5),c('4','D',4,0)], []);
@@ -28,7 +28,7 @@ test('SKU igual com lote diferente não utiliza saldo errado; lote completo norm
  assert.equal(x.paripassu,6);assert.equal(x.falta,1);
 });
 test('Direcionado de outra origem não pode ser confundido com CD',()=>{
- const x=comparar([], [d('1','A',5,'FAZENDA')], [c('1','A',8,8)], [r('1','A',6)])[0];assert.equal(x.falta,7);assert.equal(x.sobreposicao,0);
+ const x=comparar([], [d('1','A',5,'FAZENDA')], [c('1','A',8,8)], [r('1','A',6)])[0];assert.equal(x.falta,2);assert.equal(x.sobreposicao,5);
 });
 test('saldo fracionado PariPassu preservado; romaneio inválido bloqueado',()=>{
  const x=comparar([r('1','A',1)],[],[],[r('1','A',.5)])[0];assert.equal(x.falta,.5);assert.throws(()=>extrairRomaneio([['SKU','LOTE COMPLETO','CX'],['1','A','']]),/inválida/);
@@ -44,7 +44,7 @@ test('Romaneio, Direcionado e CD toleram uma linha inválida e mantêm as linhas
  const rom=extrairRomaneio([['SKU','LOTE COMPLETO','CX'],['1','A',''],['2','B',3]],opts);
  const dir=extrairDirecionado([['Origem','Tipo Produto','Quantidade','Lote'],['CD - SP','1-CAIXA (240)',1,''],['FAZENDA','2-CAIXA (240)',2,'B']],opts);
  const cd=extrairCD([['Origem','Tipo Produto','Quantidade (Cxs)','Lote','Qtd. Direcionada (Cxs)','Saldo (Cxs)'],['CD - SP','1-CAIXA (240)',8,'A',2,5],['CD - SP','2-CAIXA (240)',5,'B',0,5]],opts);
- assert.equal(erros.length,3);assert.ok(erros.every(e=>e.linha===2));assert.equal(comparar(rom,dir,cd,[])[0].esperado,10);
+ assert.equal(erros.length,3);assert.ok(erros.every(e=>e.linha===2));assert.equal(comparar(rom,dir,cd,[])[0].esperado,8);
 });
 test('Conflito de rastreamento: as duas linhas são identificadas e isoladas; duplicata idêntica conta uma só vez',()=>{
  const erros=[],p=extrairParipassu([['Tipo Produto','Lote','Quantidade','Código de Rastreamento'],['5008-CAIXA (240)','A',240,'R1'],['5008-CAIXA (240)','B',480,'R1'],['5008-CAIXA (240)','C',240,'R2'],['5008-CAIXA (240)','C',240,'R2']],{onFalha:f=>erros.push(f)});
@@ -142,3 +142,14 @@ test('Mesmo lote completo em SKUs diferentes mantém faltas separadas',()=>{
  const a=comparar([r('1',lote,7),r('2',lote,11)],[],[],[r('1',lote,7),r('2',lote,8)]);
  assert.deepEqual(Object.fromEntries(a.map(x=>[x.sku,x.falta])),{'1':0,'2':3});
 });
+
+test("JL expectativa confirmada 4e9ad929351c1ed75d80 escala 1",()=>{const x=comparar(...[[], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 5, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 8}], []])[0];assert.equal(x["sobreposicao"],5);assert.equal(x["esperado"],8);});
+test("JL expectativa confirmada aaafaefe783706d1b4fa escala 1",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 6, "origem": "CD - SP"}, {"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 2, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 10}], []])[0];assert.equal(x["sobreposicao"],8);assert.equal(x["esperado"],14);});
+test("JL expectativa confirmada 8af4fb3bda7adcb934da escala 1",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 3}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 2, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 5}], []])[0];assert.equal(x["sobreposicao"],2);assert.equal(x["esperado"],8);});
+test("JL expectativa confirmada 904a374be48de32187b9 escala 1",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 2}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 2, "origem": "JL-OUTRA-ORIGEM"}], [], []])[0];assert.equal(x["sobreposicao"],2);assert.equal(x["esperado"],2);});
+test("JL expectativa confirmada 4bdf3197c993d25c155a escala 1",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 2}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 2, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 2}], []])[0];assert.equal(x["sobreposicao"],2);assert.equal(x["esperado"],4);});
+test("JL expectativa confirmada 4e9ad929351c1ed75d80 escala 2",()=>{const x=comparar(...[[], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 10, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 16}], []])[0];assert.equal(x["sobreposicao"],10);assert.equal(x["esperado"],16);});
+test("JL expectativa confirmada aaafaefe783706d1b4fa escala 2",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 8}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 12, "origem": "CD - SP"}, {"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 20}], []])[0];assert.equal(x["sobreposicao"],16);assert.equal(x["esperado"],28);});
+test("JL expectativa confirmada 8af4fb3bda7adcb934da escala 2",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 6}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 10}], []])[0];assert.equal(x["sobreposicao"],4);assert.equal(x["esperado"],16);});
+test("JL expectativa confirmada 904a374be48de32187b9 escala 2",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4, "origem": "JL-OUTRA-ORIGEM"}], [], []])[0];assert.equal(x["sobreposicao"],4);assert.equal(x["esperado"],4);});
+test("JL expectativa confirmada 4bdf3197c993d25c155a escala 2",()=>{const x=comparar(...[[{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4, "origem": "JL-OUTRA-ORIGEM"}], [{"sku": "JL-TESTE", "lote": "JL-TESTE", "saldo": 4}], []])[0];assert.equal(x["sobreposicao"],4);assert.equal(x["esperado"],8);});
