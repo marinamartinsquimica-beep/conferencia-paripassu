@@ -139,11 +139,11 @@ test('Migração com gravação bloqueada conserva chave antiga; reabertura recu
 test('HTML oferece apenas cadastro de base e aviário e carrega versão nova',()=>{
  const h=readFileSync(new URL('./index.html',import.meta.url),'utf8');
  assert.match(h,/id="memBase"/);assert.match(h,/id="memAviario"/);assert.doesNotMatch(h,/id="(?:memLote|cadastrarLote|listaMemoria)"/);
- assert.match(h,/name="app-version" content="1.0.8"/);assert.match(h,/app.mjs\?v=1.0.8/);
- assert.equal(JSON.parse(readFileSync(new URL('./version.json',import.meta.url),'utf8')).version,'1.0.8');
+ assert.match(h,/name="app-version" content="1.0.9"/);assert.match(h,/app.mjs\?v=1.0.9/);
+ assert.equal(JSON.parse(readFileSync(new URL('./version.json',import.meta.url),'utf8')).version,'1.0.9');
 });
 test('Atualizar agora recarrega na versão anunciada sem limpar memória local',()=>{
  const antes=JSON.stringify([...cache]);let url;globalThis.location={href:'https://example.test/conferencia-paripassu/?v=1.0.6',replace:v=>url=v};
- $('atualizar').dataset={version:'1.0.8'};$('atualizar').onclick();
- assert.equal(new URL(url).searchParams.get('v'),'1.0.8');assert.equal(JSON.stringify([...cache]),antes);
+ $('atualizar').dataset={version:'1.0.9'};$('atualizar').onclick();
+ assert.equal(new URL(url).searchParams.get('v'),'1.0.9');assert.equal(JSON.stringify([...cache]),antes);
 });

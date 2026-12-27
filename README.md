@@ -44,3 +44,7 @@ Migração local dos registros antigos e dos aviários cadastrados: deduplica po
 
 ## v1.0.8 — mudança supervisionada
 A regra de agregação de `comparar` nesta versão passa a calcular `sobreposicao` como `Math.min(a.direcionado,a.cd+a.romaneio)`, substituindo a sobreposição anterior nessa função. A identidade e demais comportamentos são preservados.
+
+
+## v1.0.9 — alteração expressa de regra
+O campo CODIGO DE RASTREAMENTO deixa de agrupar ou excluir registros da conferência; demais validações e identidade principal são preservadas. A expectativa anterior de associação pelo campo auxiliar foi substituída, conforme pedido explícito. Esta regra atual prevalece sobre referências anteriores ao agrupamento por esse campo.

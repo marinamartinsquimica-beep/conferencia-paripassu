@@ -57,7 +57,7 @@ export function extrairParipassu(linhas,{onFalha}={}){
    if(!Number.isSafeInteger(ovosPorCaixa)||ovosPorCaixa<=0)throw Error('Capacidade logística inválida.');
    const a={sku,lote,postura,ovos,ovosPorCaixa,registro,rastro};
    candidatos.push(a);
-   if(rastro){if(!rastros.has(rastro))rastros.set(rastro,[]);rastros.get(rastro).push(a);}
+   /* Campo auxiliar preservado para diagnóstico; não agrupa a conferência. */
   }catch(e){falha(registro,e.message);}
  }
  // Em modo de conferência parcial, não presumir qual saldo é correto num
