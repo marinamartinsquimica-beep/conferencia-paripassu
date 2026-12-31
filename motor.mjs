@@ -11,16 +11,19 @@ const n = (v, contexto) => {
  return num;
 };
 const skuProduto = p => val(p).match(/^(\d+)\s*-/)?.[1] || '';
-function encontrar(linhas, campos, nome){
- const i=linhas.findIndex(r=>campos.every(f=>r.some(c=>header(c)===f)));
+function encontrar(linhas, campos, nome, aliases={}){
+ const canonico=c=>{const valor=header(c);for(const [campo,nomes] of Object.entries(aliases))if(nomes.includes(valor))return campo;return valor;};
+ const i=linhas.findIndex(r=>campos.every(f=>r.some(c=>canonico(c)===f)));
  if(i<0)throw Error(nome+': cabeçalho obrigatório não encontrado ('+campos.join(', ')+').');
- return {i,h:linhas[i].map(header),registros:linhas.slice(i+1)};
+ const h=linhas[i].map(canonico);
+ for(const campo of Object.keys(aliases))if(h.filter(x=>x===campo).length!==1)throw Error(nome+': cabeçalho ambíguo para '+campo+'. Informe uma única coluna de caixas.');
+ return {i,h,registros:linhas.slice(i+1)};
 }
 function lerOrigem(linhas, modo,{onFalha,onReferencia}={}){
  const isCD=modo==='cd';
  const campos=['ORIGEM','TIPO PRODUTO','LOTE',isCD?'QUANTIDADE (CXS)':'QUANTIDADE'];
  const nome=isCD?'f_disponivel':'f_direcionado_comercial';
- const {i,h,registros}=encontrar(linhas,campos,nome);
+ const {i,h,registros}=encontrar(linhas,campos,nome,isCD?{}:{QUANTIDADE:['QUANTIDADE (CXS)']});
  const o=h.indexOf('ORIGEM'),p=h.indexOf('TIPO PRODUTO'),l=h.indexOf('LOTE'),q=h.indexOf(campos[3]),s=h.indexOf('SALDO (CXS)'),d=h.indexOf('QTD. DIRECIONADA (CXS)');
  const itens=[];
  for(const [idx,r] of registros.entries()){
