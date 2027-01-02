@@ -21,7 +21,7 @@ function mostrarFalhas(){
    botao.onclick=async()=>{
     const lote=norm(entrada.value);
     if(!coincide(f.lote,lote)){status('Lote inválido: mantenha todos os segmentos conhecidos e preencha os X.','warn');return;}
-    if(!confirm('Confirmar '+lote+' para SKU '+f.sku+' ('+f.fonte+', linha '+(f.linha??'—')+')?'))return;
+    if(!(typeof globalThis.jlConfirmacaoVisual==="function"?await globalThis.jlConfirmacaoVisual('Confirmar '+lote+' para SKU '+f.sku+' ('+f.fonte+', linha '+(f.linha??'—')+')?'):confirm('Confirmar '+lote+' para SKU '+f.sku+' ('+f.fonte+', linha '+(f.linha??'—')+')?')))return;
     confirmacoes[f.id]=lote;await $('conferir').onclick();
    };
    td.appendChild(seletor);td.appendChild(entrada);td.appendChild(botao);
@@ -157,13 +157,13 @@ $('conferir').onclick=async()=>{invalidar();$('conferir').disabled=true;
   mostrarFalhas();render();
  }catch(e){status('Não foi possível calcular a conferência: '+e.message,'error');mostrarFalhas();render();}
  finally{$('conferir').disabled=false;for(const id of [...ids,'limpar','atualizar'])$(id).disabled=false;}};
-$('atualizar').onclick=()=>{
- if(ids.some(id=>$(id).files.length)&&!confirm('A atualização recarregará a página. Baixe o Excel antes, caso ainda não tenha salvo. Será necessário selecionar novamente as planilhas. Atualizar agora?'))return;
+$('atualizar').onclick=async ()=>{
+ if(ids.some(id=>$(id).files.length)&&!(typeof globalThis.jlConfirmacaoVisual==="function"?await globalThis.jlConfirmacaoVisual('A atualização recarregará a página. Baixe o Excel antes, caso ainda não tenha salvo. Será necessário selecionar novamente as planilhas. Atualizar agora?'):confirm('A atualização recarregará a página. Baixe o Excel antes, caso ainda não tenha salvo. Será necessário selecionar novamente as planilhas. Atualizar agora?')))return;
  $('atualizar').disabled=true;const url=new URL(location.href);const versao=$('atualizar').dataset.version;if(versao)url.searchParams.set('v',versao.replace(/^v/,''));url.searchParams.set('_',Date.now().toString());location.replace(url.href);
 };
 for(const id of ids)$(id).addEventListener('change',()=>{confirmacoes={};invalidar();$('filtro').value='faltas';status('Dados alterados. Clique em CONFERIR ESTOQUE.');});
 $('filtro').onchange=render;$('busca').oninput=render;
-$('limpar').onclick=()=>{if(!confirm('Limpar arquivos e resultado desta conferência?'))return;confirmacoes={};for(const id of ids)$(id).value='';$('busca').value='';invalidar();status('Selecione pelo menos duas planilhas para iniciar.');};
+$('limpar').onclick=async ()=>{if(!(typeof globalThis.jlConfirmacaoVisual==="function"?await globalThis.jlConfirmacaoVisual('Limpar arquivos e resultado desta conferência?'):confirm('Limpar arquivos e resultado desta conferência?')))return;confirmacoes={};for(const id of ids)$(id).value='';$('busca').value='';invalidar();status('Selecione pelo menos duas planilhas para iniciar.');};
 $('exportar').onclick=()=>{if(!conferido)return;const w=XLSX.utils.book_new(),linhas=filtrar(),s=XLSX.utils.aoa_to_sheet([cab,...linhas.map(valores)]);
  s['!cols']=[{wch:12},{wch:22},...Array.from({length:7},()=>({wch:18})),{wch:38},{wch:53}];
  XLSX.utils.book_append_sheet(w,s,'Conferência');const info=XLSX.utils.aoa_to_sheet([['Arquivos',...importacao.arquivos],['Regra','Romaneio + Direcionado + Disponível CD - sobreposição Direcionado CD / Disponível CD'],['Filtro',$('filtro').selectedOptions[0].textContent],['Avisos',...importacao.avisos],['Lotes recuperados',importacao.recuperados.length],['Falhas de importação',importacao.falhas.length],['SKU/lotes a revisar',resultado.filter(r=>r.revisar).length]]);
