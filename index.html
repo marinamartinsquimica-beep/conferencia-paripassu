@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Conferência PariPassu</title>
-<meta name="app-version" content="1.0.11">
+<meta name="app-version" content="1.0.12">
 <script src="./vendor/xlsx.full.min.js"></script>
 <style>
 :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#183b56;background:#eef3f6;font-size:15px;--blue:#204d6c;--line:#d9e3ea;--muted:#64798b}*{box-sizing:border-box}body{margin:0}header{background:#163b56;color:white;padding:20px max(24px,calc((100% - 1500px)/2));display:flex;justify-content:space-between;align-items:center;gap:16px}header h1{margin:0;font-size:24px;letter-spacing:-.5px}header p{margin:4px 0 0;color:#c9e0ed;font-size:13px}main{max-width:1550px;margin:auto;padding:24px}section{background:white;border:1px solid var(--line);border-radius:13px;padding:20px;margin-bottom:18px;box-shadow:0 3px 12px #254d6909}h2{margin:0 0 15px;font-size:17px}.upload{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.file{border:1px dashed #9fb9c9;background:#f8fbfc;padding:16px;border-radius:9px;min-width:0}.file label{font-weight:700;display:block;margin:0 0 8px}.file small{display:block;min-height:35px;color:var(--muted);font-size:12px}.file input{max-width:100%;font:inherit;font-size:12px;margin-top:8px}.file input::file-selector-button{border:1px solid #a9c0cf;border-radius:6px;padding:7px;background:white;color:#234b68;font-weight:600}.rules{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;align-items:end}.rules label{flex:1;min-width:220px;font-size:12px;font-weight:650;color:var(--muted)}select,input[type=search]{font:inherit;border:1px solid #b8cad6;border-radius:7px;background:white;padding:9px;color:#153b56;max-width:100%}.rules select{width:100%;display:block;margin-top:6px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}button{border:1px solid #1d4b69;border-radius:7px;padding:11px 16px;background:#204d6c;font-weight:650;color:#fff;font:inherit;font-weight:650;cursor:pointer}button.secondary{background:white;color:#204d6c;border:1px solid #b1c4d0}button:disabled{opacity:.45;cursor:not-allowed}#status{font-size:13px;margin-top:12px;white-space:pre-wrap;line-height:1.6}#status.error{color:#9b302a}#status.warn{color:#8b520c}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.stat{padding:17px;background:#fff;border:1px solid var(--line);border-radius:12px}.stat small{display:block;color:var(--muted);font-weight:600}.stat strong{display:block;font-size:27px;margin-top:8px;font-variant-numeric:tabular-nums}.stat.danger strong{color:#a52f2f}.stat.green strong{color:#24784c}.tools{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px}.tools h2{margin:0}.filters{display:flex;gap:8px;flex-wrap:wrap}.scroll{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}th,td{padding:12px 11px;text-align:left;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#e8f0f5;z-index:1;font-size:12px}td:nth-child(n+3):nth-child(-n+9),th:nth-child(n+3):nth-child(-n+9){text-align:right;font-variant-numeric:tabular-nums}tr.falta{background:#fff1ef}tr.possivel{background:#fff8e5}td.falta-val{font-weight:bold;color:#9e3030}td:last-child{white-space:normal;min-width:190px}td.empty{text-align:center;color:var(--muted);padding:28px}footer{color:#60758a;font-size:12px;margin:16px 0}#avisos{white-space:pre-wrap;font-size:13px;color:#8b520c;line-height:1.6;margin:12px 0}#resumoFontes{font-size:13px;color:var(--muted);margin:0 0 12px}@media(max-width:780px){main{padding:12px}header{padding:16px}header h1{font-size:20px}.upload{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}section{padding:14px}.stat strong{font-size:22px}.file small{min-height:0}.scroll{max-height:none}}
@@ -13,7 +13,7 @@
 </style>
 </head>
 <body>
-<header><div><h1>Conferência PariPassu</h1><p>Romaneio · Direcionado · Disponível CD</p></div><div class="versao"><span>v1.0.11</span></div></header>
+<header><div><h1>Conferência PariPassu</h1><p>Romaneio · Direcionado · Disponível CD</p></div><div class="versao"><span>v1.0.12</span></div></header>
 <main>
 <section>
 <h2>Importar planilhas</h2>
@@ -55,6 +55,50 @@
 <footer>Os arquivos são processados no navegador. Nenhuma baixa, gravação no PariPassu ou alteração no Romaneio 2.0 é realizada.</footer>
 </main>
 <div id="avisoAtualizacao" class="update-banner" role="status" aria-live="polite" hidden><div><strong>Nova versão disponível</strong><span>Atualize para usar a versão mais recente.</span></div><button id="atualizar" type="button">Atualizar agora</button></div>
-<script type="module" src="./app.mjs?v=1.0.11"></script>
-<script src="./update.js?v=1.0.11"></script>
+<script type="module" src="./app.mjs?v=1.0.12"></script>
+<script src="./update.js?v=1.0.12"></script>
+<style id="jl-aviso-style">#jl-aviso-visual{background:#fff!important;color:#254D69!important;width:min(100%,440px)!important;border-radius:20px!important;border-top:7px solid #5CDCF2!important;padding:22px!important;box-shadow:0 20px 55px rgba(0,0,0,.3)!important;max-height:85dvh!important;overflow:auto!important;position:fixed!important;inset:0!important;margin:auto!important;border-left:0!important;border-right:0!important;border-bottom:0!important;box-sizing:border-box!important;max-width:calc(100vw - 36px)!important;z-index:99999!important;}
+#jl-aviso-visual::backdrop{background:rgba(7,17,29,.68)!important;}
+#jl-aviso-visual h2{font-size:21px!important;margin:0 0 14px!important;color:#254D69!important;}
+#jl-aviso-mensagem{white-space:pre-line!important;overflow-wrap:anywhere!important;line-height:1.55!important;font-size:15px!important;}
+#jl-aviso-visual button{display:block!important;margin:22px 0 0 auto!important;background:#5CDCF2!important;color:#254D69!important;border:0!important;border-radius:12px!important;padding:12px 28px!important;font-weight:800!important;min-width:110px!important;cursor:pointer!important;width:auto!important;}
+#jl-aviso-visual button:focus-visible{outline:2px solid currentColor;outline-offset:3px}</style>
+<script id="jl-aviso-runtime">// Jean Luc — visual de avisos informativos | Pesquisa, Desenvolvimento, Criação: Marina Martins Costa.
+(function JLVisualAlert(title){
+  'use strict';
+  const nativeAlert=window.alert.bind(window),queue=[];
+  let active=null,waiting=false;
+  function showNext(){
+    if(active||!queue.length)return;
+    if(!document.body){if(!waiting){waiting=true;document.addEventListener('DOMContentLoaded',()=>{waiting=false;showNext()},{once:true});}return;}
+    const message=queue.shift();
+    if(typeof HTMLDialogElement==='undefined'||!HTMLDialogElement.prototype.showModal||document.getElementById('jl-aviso-visual')){
+      nativeAlert(message);showNext();return;
+    }
+    const oldFocus=document.activeElement,dialog=document.createElement('dialog');
+    dialog.id='jl-aviso-visual';dialog.setAttribute('role','alertdialog');dialog.setAttribute('aria-modal','true');
+    dialog.setAttribute('aria-labelledby','jl-aviso-titulo');dialog.setAttribute('aria-describedby','jl-aviso-mensagem');
+    const heading=document.createElement('h2');heading.id='jl-aviso-titulo';heading.textContent=title;
+    const content=document.createElement('div');content.id='jl-aviso-mensagem';content.textContent=message;
+    const ok=document.createElement('button');ok.type='button';ok.textContent='ENTENDI';
+    dialog.append(heading,content,ok);document.body.append(dialog);active=dialog;
+    const cleanup=()=>{if(active!==dialog)return;active=null;dialog.remove();if(oldFocus instanceof HTMLElement&&oldFocus.isConnected)oldFocus.focus({preventScroll:true});showNext()};
+    ok.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',cleanup,{once:true});
+    dialog.addEventListener('cancel',e=>{e.preventDefault();dialog.close()});
+    dialog.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ok.focus();}});
+    try{dialog.showModal();ok.focus()}catch(e){active=null;dialog.remove();nativeAlert(message);showNext();}
+  }
+  // Only informational alerts. Preserve explicit confirm(), prompts, and
+  // every application call; no network, storage, navigation, or update logic.
+  const noticeNodes=[{"id":"status","kind":"severity"},{"id":"avisos","kind":"visible"},{"id":"statusMemoria","kind":"live"}];
+  const pending=new Set();let scheduled=false;const flush=()=>{scheduled=false;const texts=[];
+   for(const n of noticeNodes){if(!pending.has(n.id))continue;const el=document.getElementById(n.id);if(!el||el.hidden)continue;
+    if(n.kind==='severity'&&!el.classList.contains('warn')&&!el.classList.contains('error'))continue;
+    const t=el.textContent.trim();if(t&&!texts.includes(t))texts.push(t);}
+   pending.clear();if(texts.length){queue.push(texts.join('\n\n'));showNext();}
+  };
+  const start=()=>{for(const n of noticeNodes){const el=document.getElementById(n.id);if(!el)continue;
+   new MutationObserver(()=>{pending.add(n.id);if(!scheduled){scheduled=true;queueMicrotask(flush)}}).observe(el,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','class']});}};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})("Aviso \u00b7 Confer\u00eancia PariPassu");</script>
 </body></html>
